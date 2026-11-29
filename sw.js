@@ -1,6 +1,6 @@
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open('fidorla-v51').then(cache => {
+    caches.open('fidorla-v52').then(cache => {
       return cache.addAll(['./', './index.html', './manifest.json']);
     })
   );
