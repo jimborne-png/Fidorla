@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE = 'fidorla-v2.2.0';
+const CACHE = 'fidorla-v2.2.8';
 const SHELL = new URL('index.html', self.registration.scope).href;
 const ROOT = new URL('./', self.registration.scope).href;
 
@@ -15,7 +15,7 @@ self.addEventListener('install', event => event.waitUntil((async () => {
 
 self.addEventListener('activate', event => event.waitUntil((async () => {
     for (const name of await caches.keys())
-        if (/^fidorla-v\d+$/i.test(name) && name !== CACHE)
+        if (/^fidorla-v\d+(?:\.\d+)*$/i.test(name) && name !== CACHE)
             await caches.delete(name);
 
     await self.clients.claim();
