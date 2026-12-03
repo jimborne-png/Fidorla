@@ -870,21 +870,21 @@ const Memory233=(()=>{
  const types=['Wissen','Erfahrung','Regel','Fähigkeit','Arbeitsablauf','Auftrag'];
  const arr=x=>Array.isArray(x)?x:[],norm=x=>String(x??'').normalize('NFC').replace(/\s+/gu,' ').trim();
  const safe=x=>typeof x==='string'&&isNonSensitiveWorkText(x)&&!!x.trim();
- const distinct=xs=>[...new Map(xs.filter(safe).map(x=>[norm(x),x])).values()];
+ const distinct=xs=>[...new Map(xs.filter(x=>typeof x==='string'&&x.trim()).map(x=>[norm(x),x])).values()];
  function splitKnown(text,known){
-  if(!safe(text))return [];const value=norm(text),parts=[],keys=distinct(known).map(norm).sort((a,b)=>b.length-a.length);let rest=value;
+  if(!safe(text))return [];const value=norm(text),parts=[],keys=distinct(known.filter(safe)).map(norm).sort((a,b)=>b.length-a.length);let rest=value;
   while(rest){const key=keys.find(k=>rest===k||rest.startsWith(k+' '));if(!key)return [text];parts.push(key);rest=rest.slice(key.length).trim();}
   return parts.length?parts:[text];
  }
  function lessons(ledger){
   const events=arr(ledger?.events),derived=Growth77.lessons(events),rows=events.flatMap((e,i)=>e?.stage==='Erkenntnis'?splitKnown(e.detail,derived).map(text=>({text,ref:'development74:ledger/events/'+i,time:e.time||null})):[]);
   const groups=new Map();for(const r of rows){const key=norm(r.text),g=groups.get(key)||{text:r.text,refs:[],time:r.time};g.refs.push(r.ref);g.time=Math.max(g.time||0,r.time||0)||null;groups.set(key,g);}
-  return {stored:[...groups.values()],derived:distinct(derived).filter(x=>!groups.has(norm(x))),rawCount:events.filter(e=>e?.stage==='Erkenntnis').length,sourceParts:rows.length};
+  return {stored:[...groups.values()],derived:distinct(derived.filter(safe)).filter(x=>!groups.has(norm(x))),rawCount:events.filter(e=>e?.stage==='Erkenntnis').length,sourceParts:rows.length};
  }
  function development(ledger){
   const l=lessons(ledger),events=arr(ledger?.events).filter(e=>e?.stage!=='Erkenntnis'),seen=new Set(),latest=[];
   for(const e of events.slice().reverse()){if(!safe(e?.detail)||!safe(e?.task)||!safe(e?.stage))continue;const key=JSON.stringify([e.stage,norm(e.task),norm(e.detail)]);if(seen.has(key))continue;seen.add(key);latest.push(e);}
-  return {stored:l.stored.map(x=>x.text),derived:l.derived,userRules:distinct(arr(ledger?.rules).map(x=>x.text)),events:latest.reverse(),rawCount:l.rawCount,sourceParts:l.sourceParts,scope:'Unveränderte Originale; gespeicherte Erkenntnisse einmalig, neue Ableitungen getrennt. Wiederholte Ereignisse bleiben als Auditspur gespeichert.'};
+  return {stored:l.stored.map(x=>x.text),derived:l.derived,userRules:distinct(arr(ledger?.rules).map(x=>typeof x?.text==='string'?Vault.redact(x.text):'').filter(Boolean)),events:latest.reverse(),rawCount:l.rawCount,sourceParts:l.sourceParts,scope:'Unveränderte Originale; gespeicherte Erkenntnisse einmalig, neue Ableitungen getrennt. Wiederholte Ereignisse bleiben als Auditspur gespeichert.'};
  }
  function orderStatus(r){
   const goals=arr(r?.plan?.goals),progress=arr(r?.progress),complete=!!goals.length&&goals.every(k=>progress.some(g=>g.key===k&&g.done===true&&typeof g.requestId==='string'&&arr(r?.receipts).some(x=>x.id===g.requestId)));
