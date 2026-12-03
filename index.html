@@ -3191,8 +3191,18 @@ Chain222=(()=>{
   const use=/(?:^|[^\p{L}\p{N}_])(?:wende|nutze|verwende|übertrage)\b[^.!?\n]{0,180}\b(?:entwicklungsablauf\w*|arbeitsablauf\w*|entwicklungsrezept\w*)\b/iu.test(q)||/\b(?:entwicklungsauftrag|entwicklungszyklus|qualifizierungszyklus)\b/iu.test(q)&&/\b(?:fort|wähle|durch|registrier\w*)\b/iu.test(q);
   return workflow&&target&&action&&use;
  }
- function integration237(t){if(workflowTransfer247(t))return true;const q=String(t??'').trim();if(!q||ActionFirst238.isReadOnly(q)||/^(?:wie|warum|was|welche\w*|kannst du erklären|erkläre|beschreibe|angenommen|soll ich|könntest du erläutern)\b/iu.test(q))return false;const verb=/(?:^|[.!?;\n]\s*|\b(?:und|anschließend|danach)\s+)(?:(?:ja|bitte|jetzt|nun|dann)\s*[,.:]?\s*)*(?:implementiere|entwickle|integriere|erstelle|ergänze|erweitere|binde|versehe|rüste)\b/iu;const subject=/(?:methoden[- ]?adapter|adapter|invoke\/1|programmatisch\w*\s+aufrufbar|standardisiert\w*\s+(?:methode|schnittstelle)|anbindung)/iu;return verb.test(q)&&subject.test(q)&&/\b(?:werkzeug\w*|analysator|analyzer|cec|kernfunktion\w*|vorhanden\w*|bestehend\w*)\b/iu.test(q);}
- function matches(t){if(explicit(t)||continuation236(t)||technical236(t)||integration237(t))return true;if(ActionFirst238.mode(t)==='inspect')return true;if(plan230(t).kind==='integration'&&plan230(t).target&&!/\?\s*$/.test(t))return true;if(/^(?:host-aufruf|hostaufruf|werkzeugaufruf|kontextsuche)\s*:/iu.test(t))return false;
+ // A diagnostic request with optional remediation must establish the cause first.
+ function diagnosticFirst265(t){
+  const q=String(t??'').normalize('NFC').trim().replace(/^(?:werkzeugkette\s*:\s*)/iu,'');
+  if(!/^(?:(?:bitte|zunächst|zuerst|jetzt|nun)\s+)*(?:untersuche|analysiere|ermittle|prüfe|diagnostiziere|finde\s+heraus)\b/iu.test(q))return false;
+  const clauses=q.split(/[.!?;\n]+/u).map(x=>x.trim()).filter(Boolean);
+  const action=/^(?:(?:[-•]\s*)|(?:(?:und|anschließend|danach|daraufhin|bitte|jetzt|nun|dann)\s+))*(?:implementiere|entwickle|integriere|erstelle|ergänze|erweitere|repariere|behebe|korrigiere|ändere|optimiere|programmiere|baue)\b/iu;
+  const conditional=/\b(?:bei bedarf|falls|sofern|wenn nötig|wenn erforderlich|gegebenenfalls|gegebenenfalls nötig|ob du|ob eine)\b/iu;
+  const parts=clauses.flatMap(x=>x.split(/\b(?:und|anschließend|danach|daraufhin)\s+(?=(?:implementiere|entwickle|integriere|erstelle|ergänze|erweitere|repariere|behebe|korrigiere|ändere|optimiere|programmiere|baue)\b)/iu));
+  return !parts.some(x=>action.test(x.trim())&&!conditional.test(x));
+ }
+ function integration237(t){if(diagnosticFirst265(t))return false;if(workflowTransfer247(t))return true;const q=String(t??'').trim();if(!q||ActionFirst238.isReadOnly(q)||/^(?:wie|warum|was|welche\w*|kannst du erklären|erkläre|beschreibe|angenommen|soll ich|könntest du erläutern)\b/iu.test(q))return false;const verb=/(?:^|[.!?;\n]\s*|\b(?:und|anschließend|danach)\s+)(?:(?:ja|bitte|jetzt|nun|dann)\s*[,.:]?\s*)*(?:implementiere|entwickle|integriere|erstelle|ergänze|erweitere|binde|versehe|rüste)\b/iu;const subject=/(?:methoden[- ]?adapter|adapter|invoke\/1|programmatisch\w*\s+aufrufbar|standardisiert\w*\s+(?:methode|schnittstelle)|anbindung)/iu;return verb.test(q)&&subject.test(q)&&/\b(?:werkzeug\w*|analysator|analyzer|cec|kernfunktion\w*|vorhanden\w*|bestehend\w*)\b/iu.test(q);}
+ function matches(t){if(diagnosticFirst265(t))return true;if(explicit(t)||continuation236(t)||technical236(t)||integration237(t))return true;if(ActionFirst238.mode(t)==='inspect')return true;if(plan230(t).kind==='integration'&&plan230(t).target&&!/\?\s*$/.test(t))return true;if(/^(?:host-aufruf|hostaufruf|werkzeugaufruf|kontextsuche)\s*:/iu.test(t))return false;
   return /\b(?:zuerst|anschließend|danach|daraufhin|mehrstufig|verknüpf\w*|kombinier\w*|vergleich\w*|ermittl\w*)\b/iu.test(t)&&/\b(?:gespeicher\w*|werkbestand|arbeitsversion\w*|werkzeug\w*|schnittstellen\w*|songentw\w*|gedächtnis|indexeddb|entwicklungserfahr\w*)\b/iu.test(t)&&!/\b(?:lösche|überschreibe|implementiere|programmiere|installiere|migriere|entwickle ein|erstelle ein neues)\b/iu.test(t);
  }
  function meta(r){return {id:r.id,toolId:r.toolId,method:r.method,version:r.version,readOnly:r.readOnly===true,effect:r.effect||'isolated',stores:r.stores||[],duration:r.duration,sourceHash:r.sourceHash||null,inputHash:r.inputHash||null};}
@@ -3202,7 +3212,7 @@ Chain222=(()=>{
  function plan230(task){
   const t=task.toLowerCase(),ids=[...new Set((task.match(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi)||[]).map(x=>x.toLowerCase()))];
   const noNew=/(?:kein(?:e|en|es)?|ohne)\s+(?:zusätzlich\w*\s+|neu\w*\s+)?werkzeug|statt\s+(?:ein\w*\s+)?neu\w*\s+werkzeug/i.test(t);
-  const readOnly=ActionFirst238.isReadOnly(task)||/(?:nur|ausschließlich)\s+(?:lesen|lesend|analysieren|untersuchen)|(?:verändere|ändere)\s+(?:zunächst\s+)?nichts|ohne\s+(?:etwas\s+zu\s+)?(?:ändern|verändern)/i.test(t);
+  const readOnly=diagnosticFirst265(task)||ActionFirst238.isReadOnly(task)||/(?:nur|ausschließlich)\s+(?:lesen|lesend|analysieren|untersuchen)|(?:verändere|ändere)\s+(?:zunächst\s+)?nichts|ohne\s+(?:etwas\s+zu\s+)?(?:ändern|verändern)/i.test(t);
   const transfer=workflowTransfer247(task);
   const integration=!readOnly&&(integration237(task)||/(?:schnittstelle|anbind\w*|aufrufbar\w*|invoke\/1|adapter)/i.test(t)&&/(?:entwickl\w*|integrier\w*|erweiter\w*|implementier\w*|ergänz\w*|nutzbar\s+mach\w*)/i.test(t));
   const repair=!readOnly&&/(?:qualitätsnachweis|qualitätsprüfung|prüfbericht|prüfplan|prüfstruktur|feldzuordnung|sollwerte)/i.test(t)&&/(?:korrigier\w*|reparier\w*|fehlgeschlag\w*|strukturabweich\w*|mehrdeutig\w*)/i.test(t);
