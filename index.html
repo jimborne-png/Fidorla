@@ -4268,17 +4268,17 @@ const Audit276=(()=>{
  function requirementUnits(doc,c){
   const out=[],seen=new Set();
   const old=c.versions.filter(x=>x.id!==c.latest?.id);
-  const chunks=doc.text.split(/\r?\n+|\s+(?=[-*•]\s)|(?<=[.!?;])\s+(?=[A-ZÄÖÜ])/u);
+  const chunks=doc.text.split(/\r?\n+|\s+(?=[-*•]\s)|(?<=[.!?;])\s+(?=[A-ZÄÖÜ])(?![A-ZÄÖÜ]{2,}[!?](?:[”"»])?(?:\s|$))/u);
   const meta=/^(?:\s*(?:bitte\s+)?(?:erstelle|gib|liefere|zeige|verfasse|rufe|setze|führe|leite|speichere|weise|unterscheide|vergleiche|ermittle|bewerte)\b[\s\S]{0,160}\b(?:prüfbericht|prüftabelle|prüfauftrag|selbstauskunft|beleggebundene|erfahrungsgedächtnis|speicher(?:ung|auftrag)|rücklese\w*|kontextgrenzen|ursprünglichen? vorgaben|sämtliche[nr]? bisherigen|bisherige[nr]? beanstandungen|folgende[nr]? spalten)\b|\s*(?:ursprüngliche beanstandung|betroffene textstelle|tatsächlich vorgenommene änderung|sprachliche und musikalische qualität der änderung|status:|eine änderung allein|keine neue songversion|erstelle noch keine v\d+|vorherige vorgaben|fehlender kontext)\b)/iu;
   const add=(quote,context,issue=false)=>{const k=norm(quote);if(!k||seen.has(k)||!doc.text.includes(quote))return;seen.add(k);out.push({quote,context,issue});};
   for(let chunk of chunks){chunk=chunk.trim().replace(/^[-*•]\s+/u,'').trim();if(chunk.length<5||/^[\x60\s]+$/.test(chunk))continue;
-   if(meta.test(chunk)){continue;}
+   if(meta.test(chunk)||/^(?:status\s*:|prüfbericht\s*:|prüftabelle\s*:|\d+\.\s*(?:status|betroffene textstelle)\b)/iu.test(chunk)){continue;}
    const corrective=/\b(?:unnatürlich\w*|unsauber\w*|schwerfällig\w*|fehler\w*|beanstand\w*|ersetz\w*|korrigier\w*|vermeide\w*|reimzwang|schwachstell\w*|problem\w*)\b/iu.test(chunk);
    const cited=[...chunk.matchAll(/[„“"«‘]([^„“”"»‘’\n]{3,180})[“”"»’]/gu)].map(x=>x[1]).filter(x=>old.some(y=>y.parts.some(z=>z.includes(x))));
    if(corrective&&cited.length){for(const x of cited)add(x,chunk,true);continue;}
    // Split paired numeric limits without altering the underlying source.
    const limits=[...chunk.matchAll(/(?:style[- ]?prompt|songtext|lyrics)\s*(?:\([^)]{0,80}\)|(?:mit\s+)?(?:maximal|max\.?|höchstens)\s*\d[\d.]*\s*zeichen)/giu)].map(x=>x[0]);
-   if(limits.length>1){for(const x of limits)add(x,chunk,false);add(chunk,chunk,false);continue;}
+   if(limits.length>1){for(const x of limits)add(x,chunk,false);const residual=chunk.replace(/(?:style[- ]?prompt|songtext|lyrics)\s*(?:\([^)]{0,80}\)|(?:mit\s+)?(?:maximal|max\.?|höchstens)\s*\d[\d.]*\s*zeichen)/giu,'');if(/\b(?:copycodes?|codeblöcke|codeblocks|titel|sprache)\b/iu.test(residual))add(chunk,chunk,false);continue;}
    add(chunk,chunk,false);
   }
   return out;
@@ -4286,7 +4286,6 @@ const Audit276=(()=>{
  function localMetrics(c,refs){
   if(!c.latest)return {parts:[],limits:[],issues:[],repetitions:[],lineStats:[]};
   const names=['Titel','Style-Prompt','Songtext'],p=c.latest.parts,parts=p.map((x,i)=>({name:names[i],chars:x.length,codepoints:Array.from(x).length,nonemptyLines:x.split(/\r?\n/).filter(z=>z.trim()).length}));
-  const lines=p[2].split(/\r?\n/).map((text,i)=>({text:text.trim(),line:i+1})).filter(x=>x.text&&!/^\[/.test(x.text));
   // A stage label at the start is not sung; remaining words are still measurable.
   const sung=p[2].split(/\r?\n/).map((text,i)=>({text:text.replace(/^\s*(?:\[[^\]]+\]\s*)+/u,'').trim(),line:i+1})).filter(x=>x.text);
   const wordList=x=>x.toLowerCase().match(/[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu)||[];
