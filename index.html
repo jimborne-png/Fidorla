@@ -2259,7 +2259,7 @@ const WorkContinuity293=(()=>{
   const q=String(t??'').trim();
   if(reviewOnly(q)||/^(?:wie|warum|was|welch\w*|kannst du erklären|angenommen|erkläre|beschreibe|analysiere)\b/iu.test(q))return false;
   if(/^(?:bitte\s+|ja[, ]*)?(?:weiter|mach weiter|fahr fort|arbeite weiter)[.! ]*$/iu.test(q))return true;
-  return /^(?:(?:und|dann|bitte|jetzt|nun|also|gut|okay|ja)[, ]+)*(?:verbessere|korrigiere|repariere|entwickle|überarbeite|bearbeite|setze|führe|arbeite|mach(?:e)?)\b/iu.test(q)&&/\b(?:dich|daran|daraus|damit|anhand|erkenntni\w*|erfahrung\w*|kandidat\w*|prüf\w*|diese[nrms]?|vorherig\w*|gescheitert\w*|fort|weiter)\b/iu.test(q);
+  return /^(?:(?:und|dann|bitte|jetzt|nun|also|gut|okay|ja)[, ]+)*(?:verbessere|korrigiere|repariere|entwickle|überarbeite|bearbeite|setze|führe|arbeite|mach(?:e)?)\b/iu.test(q)&&/\b(?:dich|daran|daraus|erkenntni\w*|erfahrung\w*|kandidat\w*|prüfnachweis\w*|entwicklungsauftrag\w*|gescheitert\w*)\b/iu.test(q)&&!(/\b(?:song|lied|songtext|lyrics|bildprompt|gedicht|youtube.beschreibung)\b/iu.test(q)&&!/\b(?:kandidat\w*|prüfnachweis\w*|entwicklungsauftrag\w*)\b/iu.test(q));
  }
  function normalized295(x){
   if(typeof x==='string')return x.normalize('NFKC').toLocaleLowerCase().replace(/[\p{P}\p{S}\s]+/gu,' ').trim();
@@ -2426,7 +2426,7 @@ const WorkContinuity293=(()=>{
     });await save();
    }
    const actual=await checkedRows(state,f,all,guard),passed=actual.complete&&actual.rows.every(x=>x.ok);
-   if(learning){state.progress295=compare295(currentEvidence,actual);state.progress295.strategyChanged=learning.stagnationBefore;state.progress295.previousGenerator=previous.generator295||null;state.progress295.generator=generator295;}
+   if(learning){state.progress295=compare295(currentEvidence,actual);state.progress295.strategyChangeRequested=learning.stagnationBefore;state.progress295.previousGenerator=previous.generator295||null;state.progress295.generator=generator295;}
    state.state=passed?'candidate-tests-passed':'candidate-tests-failed';await save();
    if(!passed)throw Error('Unabhängige Sollwertprüfung nicht bestanden; alte Version bleibt aktiv.');
    if(!await Modal.confirm('Alle '+all.length+' historischen und vorab bestätigten Tests bestanden. Geprüfte Werkzeugversion V'+(candidate.active+1)+' jetzt aktivieren? Die bisherige Version bleibt in der Versionshistorie erhalten.',{details:JSON.stringify({diagnosisId:id,candidateHash,checks:state.checks},null,2),signal})){state.state='activation-not-approved';await save();throw Error('Aktivierung nicht freigegeben.');}
