@@ -2623,7 +2623,7 @@ const TransferTask297=(()=>{
   if(!plain(v)||v.sourceHash!==hash||typeof v.behavior!=='string'||v.behavior.trim().length<30||v.behavior.length>2400||typeof v.description!=='string'||!v.description.trim()||v.description.length>300||!Array.isArray(v.quotes)||v.quotes.length<1||v.quotes.length>3||!v.quotes.every(x=>typeof x==='string'&&x.trim().length>=8&&x.length<=700&&source.includes(x))||v.isolatedPure!==true||!safe(v))return false;
   try{Standard223.schema(v.input);Standard223.schema(v.output);const c=contract?.methods?.[method];return !c||eq(v.input,c.input)&&eq(v.output,c.output);}catch{return false;}
  }
- const canon=x=>{if(typeof x==='string')return x.normalize('NFKC').replace(/\s+/gu,' ').trim();if(Array.isArray(x))return x.map(canon);if(plain(x))return Object.fromEntries(Object.keys(x).sort().map(k=>[k,canon(x[k])]));return x;};
+ const canon=x=>{if(typeof x==='string')return x;if(Array.isArray(x))return x.map(canon);if(plain(x))return Object.fromEntries(Object.keys(x).sort().map(k=>[k,canon(x[k])]));return x;};
  function casesValid(v,spec,known,min,max){
   if(!plain(v)||!Array.isArray(v.tests)||v.tests.length<min||v.tests.length>max||!safe(v)||JSON.stringify(v.tests).length>12000)return false;
   const seen=known.map(x=>JSON.stringify(canon(x.input)));
@@ -2658,7 +2658,7 @@ const TransferTask297=(()=>{
  }
  function compare(before,after){return {fixed:before.filter((x,i)=>!x.ok&&after[i].ok).length,regressed:before.filter((x,i)=>x.ok&&!after[i].ok).length,unchangedFailed:before.filter((x,i)=>!x.ok&&!after[i].ok).length,newPassed:after.slice(before.length).filter(x=>x.ok).length,newTotal:after.length-before.length};}
  function stages(v){
-  const b=v.baselineComplete===true&&v.baseline?.length===v.cases?.length,a=v.afterComplete===true&&v.after?.length===v.cases?.length+v.fresh?.length,passed=b&&v.baseline.every(x=>x.ok);
+  const b=v.baselineComplete===true&&v.cases?.length>0&&v.baseline?.length===v.cases?.length,a=v.afterComplete===true&&v.fresh?.length>=2&&v.after?.length===v.cases?.length+v.fresh?.length,passed=b&&v.baseline.every(x=>x.ok);
   return [
    {label:'Anderes registriertes Werkzeug auswählen',ok:!!v.selection},
    {label:'Ausgangsversion und Quellcodebezug bestätigen',ok:!!v.sourceHash&&!!v.spec},
