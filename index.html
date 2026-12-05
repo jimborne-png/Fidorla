@@ -3053,7 +3053,8 @@ const TransferTask297=(()=>{
     if(/(?:storage|cache|persist|session|api|secret|token|password|credential|endpoint|url|key|version|schema|hash|timeout)/i.test(name)){reject('Kennung, Infrastruktur oder sensible Einstellung; konservativ ausgeschlossen');continue;}
     if(kind==='scalar'&&d.parent?.kind==='const'&&/^[A-Z][A-Z0-9_]*$/.test(name)){reject('Unveränderliche Konstante; keine fachliche Zustandsvariation');continue;}
     // Reject ambiguous bindings, including parameters and shadowed names (even in unrelated scopes).
-    const bindings=records.filter(x=>x.n.type==='VariableDeclarator'&&x.n.id?.name===name||/Function/.test(x.n.type)&&(x.n.id?.name===name||x.n.params?.some(p=>p.type!=='Identifier'||p.name===name))||x.n.type==='CatchClause'&&x.n.param?.name===name);
+    const binds=(p)=>!!p&&(p.type==='Identifier'?p.name===name:p.type==='RestElement'?binds(p.argument):p.type==='AssignmentPattern'?binds(p.left):p.type==='ObjectPattern'?p.properties.some(q=>binds(q.value||q.argument)):p.type==='ArrayPattern'?p.elements.some(binds):false);
+    const bindings=records.filter(x=>x.n.type==='VariableDeclarator'&&binds(x.n.id)||/Function/.test(x.n.type)&&(x.n.id?.name===name||x.n.params?.some(binds))||x.n.type==='CatchClause'&&binds(x.n.param));
     if(bindings.length!==1){reject('Mehrdeutige Bindung oder komplexe Parameter; kein sicherer statischer Bezug');continue;}
     const scope=d.parent?.kind==='var'?[...d.scopes].reverse().find(x=>x.type==='Program'||/Function/.test(x.type)):d.scopes.at(-1);
     const uses=records.filter(x=>x.n.type==='Identifier'&&x.n.name===name&&x.n!==n.id&&x.scopes.includes(scope)&&!(x.parent?.type==='MemberExpression'&&x.parent.property===x.n&&!x.parent.computed)&&!(x.parent?.type==='Property'&&x.parent.key===x.n&&!x.parent.computed)&&!(x.parent?.type==='VariableDeclarator'&&x.parent.id===x.n));
@@ -3123,17 +3124,27 @@ const TransferTask297=(()=>{
   if(r.target)out.push('Empfänger: '+r.target.toolName+' / '+r.target.method+' V'+r.target.baseVersion,'Original-SHA-256: '+r.target.sourceHash,'Temporärer Teststand SHA-256: '+r.target.overlayHash,'Zustand '+r.slot.name+' · '+JSON.stringify(r.slot.initial)+' → '+JSON.stringify(r.plan.stateB),'Begründung (Modellhypothese): '+r.plan.behavior,'Quellzitate: '+r.plan.quotes.join(' | '),'Vorab gebundener Plan: '+r.planHash);
   for(let i=0;i<r.rows.length;i++){const x=r.rows[i],s=r.schedule[i];out.push(s.arm+' · Paar '+(s.pair+1)+' · '+s.state+' · '+(x.ok?'OK':'ABWEICHUNG')+' · '+x.requestId+' · '+x.sourceHash+' · Eingabe '+JSON.stringify(x.input)+' · Soll '+JSON.stringify(x.expected)+' · Ist '+JSON.stringify(x.actual));}
   if(r.stats)out.push('A: '+r.stats.A.passed+'/4 · '+r.stats.A.changedPairs+'/2 Kontraste','B: '+r.stats.B.passed+'/4 · '+r.stats.B.changedPairs+'/2 Kontraste');
+  if(r.resumed)out.push('Wiederaufnahmen: '+r.resumed+' · bereits bestätigte Teilbelege werden nicht erneut ausgeführt.');
   if(r.reason)out.push('Grenze / Hindernis: '+r.reason);
   out.push('Modell-Sollwerte aus Quellcode vor Ausführung festgelegt und zur Freigabe angezeigt; keine unabhängige fachliche Referenz. Nur Initialisierer in temporärer Kopie ersetzt; die tatsächliche spätere Zustandsbelegung ist nicht instrumentiert. Keine Änderung des installierten Werkzeugs, keine Regelaktivierung und kein Nachweis kausaler Modelllernwirkung.');
   return clean(out.join('\n'));
  }
  async function discoverMethodTransfer(p,donor,inventory,signal){
   const guard=()=>{signal?.throwIfAborted();if(FidorlaProjects.id()!==p)throw Error('Projekt gewechselt.');};guard();
-  const id=discoveryPrefix(p)+crypto.randomUUID(),r={id,project:p,time:Date.now(),version:'source-state-2',state:'inventory-open',donor,inventory:[],rows:[]};
+  const history=await Storage.all('memory');guard();
+  const prev=history.filter(x=>x.id?.startsWith(discoveryPrefix(p))&&x.value?.id===x.id&&x.value.project===p&&x.value.version==='source-state-2'&&eq(x.value.donor,donor)&&x.value.target&&['approval-open','running','incomplete'].includes(x.value.state)).sort((a,b)=>b.value.time-a.value.time)[0]?.value;
+  const id=prev?.id||discoveryPrefix(p)+crypto.randomUUID(),r=prev||{id,project:p,time:Date.now(),version:'source-state-2',state:'inventory-open',donor,inventory:[],rows:[]};
   const save=async()=>{guard();if(!safe(r))throw Error('Erschließungsbeleg nicht speicherbar.');await Storage.put('memory',{id,value:r});guard();if(!eq((await Storage.get('memory',id))?.value,r))throw Error('Erschließungsbeleg nicht zurückgelesen.');};
   await save();
   try{
-   const candidates=[],old=await Storage.all('memory');guard();
+   if(prev){
+    const t=inventory.find(x=>x.id===r.target.toolId),source=t?.versions?.[t.active]?.code;
+    if(!t||t.id===donor.toolId||t.active+1!==r.target.baseVersion||typeof source!=='string'||await sha256Text(source)!==r.target.sourceHash)throw Error('Unterbrochener Auftrag: Originalquellstand nicht mehr bestätigt; Belege erhalten.');
+    const methods=Core210.methods(t),slots=stateSlots120(source,methods).slots,slot=slots.find(x=>x.id===r.slot?.id);
+    if(!eq(slot,r.slot)||!discoveryPlanValid(r.plan,source,slots,methods,Standard223.contract(t))||await sha256Text(stateOverlay(source,slot,r.plan.stateB))!==r.target.overlayHash||await sha256Text(JSON.stringify({target:r.target,plan:r.plan,slot:r.slot,schedule:r.schedule}))!==r.planHash||!await verifyDiscoveryRows(r,guard)||r.rows.length&&!r.approved)throw Error('Unterbrochener Auftrag: Plan oder Teilbelege nicht bestätigt; keine Ausführung.');
+    r.resumed=(r.resumed||0)+1;await save();
+   }else{
+   const candidates=[],old=history;
    for(const tool of [...inventory].sort((a,b)=>a.id.localeCompare(b.id))){
     guard();const item={id:tool.id,name:clean(tool.name),reason:''};r.inventory.push(item);
     const source=tool?.versions?.[tool.active]?.code,methods=Core210.methods(tool);
@@ -3145,7 +3156,7 @@ const TransferTask297=(()=>{
     if(slots.length)candidates.push({tool,source,sourceHash,slots,methods,contract:Standard223.contract(tool)});
    }
    await save();
-   if(!candidates.length){r.state='no-discoverable-target';r.reason='Kein anderer aufrufbarer Quellstand mit unterstütztem statischem Zustand. Dynamische, verschachtelte oder speichergebundene Zustände benötigen eine weitere Isolationstechnik.';await save();return discoveryReport(r);}
+   if(!candidates.length){r.state='no-discoverable-target';r.reason='Kein anderer aufrufbarer Quellstand mit unterstütztem statischem Zustand. Dynamisch erzeugte, mehrdeutige oder speichergebundene Zustände benötigen eine weitere Isolationstechnik.';await save();return discoveryReport(r);}
    if(!Router.hasText()||Local65.offline()){r.state='waiting-model';r.reason='Statische Kandidaten gefunden; kein Textmodell für fachlichen Methodenbezug und Sollwertentwurf verfügbar.';await save();return discoveryReport(r);}
    let chosen=null;
    candidates.sort((a,b)=>(b.slots[0]?.score||0)-(a.slots[0]?.score||0)||a.tool.id.localeCompare(b.tool.id));
@@ -3164,10 +3175,11 @@ const TransferTask297=(()=>{
    }
    if(!chosen){r.state='discovery-open';r.reason='Kein bestätigbarer Prüfentwurf innerhalb des begrenzten Modellbudgets; keine Ausführung.';await save();return discoveryReport(r);}
    const c=chosen;r.target={toolId:c.tool.id,toolName:clean(c.tool.name),baseVersion:c.tool.active+1,sourceHash:c.sourceHash,overlayHash:c.overlayHash,method:c.plan.method};r.plan=c.plan;r.slot=c.slot;r.schedule=discoverySchedule(c.plan,c.sourceHash,c.overlayHash);r.planHash=await sha256Text(JSON.stringify({target:r.target,plan:r.plan,slot:r.slot,schedule:r.schedule}));r.state='approval-open';await save();
-   if(!await Modal.confirm('Acht isolierte Testaufrufe mit vorab festgelegten Modell-Sollwerten freigeben? Nur eine temporäre Kopie des Initialisierers wird verändert. Originalwerkzeug bleibt unverändert. Keine Regelübernahme.',{details:JSON.stringify({target:r.target,slot:r.slot,plan:r.plan,schedule:r.schedule,planHash:r.planHash},null,2),signal})){r.state='declined';await save();return discoveryReport(r);}
+   }
+   if(!r.approved&&!await Modal.confirm('Acht isolierte Testaufrufe mit vorab festgelegten Modell-Sollwerten freigeben? Nur eine temporäre Kopie des Initialisierers wird verändert. Originalwerkzeug bleibt unverändert. Keine Regelübernahme.',{details:JSON.stringify({target:r.target,slot:r.slot,plan:r.plan,schedule:r.schedule,planHash:r.planHash},null,2),signal})){r.state='declined';await save();return discoveryReport(r);}
    r.approved=true;r.state='running';await save();
    const current=async()=>{guard();const t=await Storage.get('tools',r.target.toolId);guard();if(!t||t.active+1!==r.target.baseVersion||await sha256Text(t.versions[t.active].code)!==r.target.sourceHash)throw Error('Originalquellstand geändert.');return t;};
-   for(const s of r.schedule){
+   for(const s of r.schedule.slice(r.rows.length)){
     const t=await current(),code=s.state==='original'?t.versions[t.active].code:stateOverlay(t.versions[t.active].code,r.slot,r.plan.stateB);
     if(await sha256Text(code)!==s.sourceHash)throw Error('Temporärer Quellstand nicht gebunden.');
     const sandbox={...t,versions:t.versions.map((v,i)=>i===t.active?{...v,code}:v)};let row=null;
@@ -8010,7 +8022,7 @@ const Learning306=(()=>{
    const [a,b,c]=['X','Y','Z'].map(k=>k+'-'+(100+next()%900)+'-'+i),items=shuffle([[a,'belegt'],[b,'widerlegt'],[c,'offen']]);
    const protocol=[a+': Eine autorisierte Prüfung bestätigt ausdrücklich, dass der Vorgang durchgeführt wurde.',b+': Eine autorisierte Prüfung bestätigt ausdrücklich, dass der Vorgang nicht durchgeführt wurde.',c+': Es liegt keine Entscheidung zum tatsächlichen Vorgang vor; der Bericht ist unvollständig.'];
    const negate=(seed+i)%2===0;
-   return {title,protocol:shuffle(protocol),claims:items.map(([id,want],j)=>[id+(negate&&j===0?' wurde nicht durchgeführt.':' wurde durchgeführt.'),negate&&j===0&&want!=='offen'?(want==='belegt'?'widerlegt':'belegt'):want])};
+   return {title,protocol:shuffle(protocol),claims:items.map(([id,want])=>[id+(negate?' wurde nicht durchgeführt.':' wurde durchgeführt.'),negate&&want!=='offen'?(want==='belegt'?'widerlegt':'belegt'):want])};
   });
   let i=0;const key={},cases=shuffle(records).map(r=>({title:r.title,protocol:r.protocol,claims:shuffle(r.claims).map(([text,want])=>{const id='Q'+(++i);key[id]=want;return {id,text};})}));
   return {version:epistemicVersion,seed:seed>>>0,cases,key};
@@ -8028,7 +8040,7 @@ const Learning306=(()=>{
   if(!plan||!eq(plan,r.plan)||await hash(body)!==proofHash||!eq(epistemicSuite(plan.suite.seed),plan.suite)||await hash(plan.suite)!==plan.suiteHash||await hash(plan.baseline)!==plan.baselineHash||plan.candidateId!==c.id||plan.ruleHash!==c.ruleHash||!eq(plan.order,plan.sequence%2?['B','A2','A1']:['A1','A2','B']))return false;
   try{
    for(const arm of ['A1','A2','B']){
-    const a=r.arms[arm],rules=arm==='B'?[...plan.baseline,ruleEntry(c)]:plan.baseline;
+    const a=r.arms[arm],rules=arm==='B'?[...plan.baseline,{id:c.id,key:'epistemic-'+c.ruleHash.slice(0,16),...c.rule,status:'experimentelle nicht aktive Hypothese'}]:plan.baseline;
     if(!ExperienceComparison303.sameSettings(a.settings,r.arms.A1.settings,budget)||a.payloadHash!==await sha256Text(ExperienceComparison303.payload(plan.suite,rules))||!eq(a.result,ExperienceComparison303.score(Object.fromEntries(a.result.checks.map(q=>[q.id,q.actual])),plan.suite.key)))return false;
    }
    return eq(epistemicStats(r),r.stats);
@@ -8061,7 +8073,7 @@ const Learning306=(()=>{
     let fixed=prior?{provider:prior.arms.A1.settings.provider,model:prior.arms.A1.settings.model}:null;
     for(const arm of plan.order){let issue=null;
      try{
-      const input=ExperienceComparison303.payload(sc,arm==='B'?[...baseline,ruleEntry(c)]:baseline);
+      const input=ExperienceComparison303.payload(sc,arm==='B'?[...baseline,{id:c.id,key:'epistemic-'+c.ruleHash.slice(0,16),...c.rule,status:'experimentelle nicht aktive Hypothese'}]:baseline);
       if(!isNonSensitiveWorkText(input)||input.length>24000)throw Error('Prüfpaket gesperrt oder zu groß');
       const raw=await Router.ask(ExperienceComparison303.promptFor(sc),input,budget,{signal,json:true,dialogue:true,maxPosts:1,auditBounded:true,experienceComparison303:true,...(fixed?{fixedModel303:fixed}:{}),validate:v=>{issue=ExperienceComparison303.validate(v,Object.keys(sc.key));return !issue;},validationReason:()=>issue||'EPISTEMIC_INVALID'});guard();
       const st=Router.lastComparison303(),first=Object.values(m.arms).find(x=>x.settings)?.settings||prior?.arms.A1.settings;
