@@ -8114,6 +8114,12 @@ const OpenWork305=(()=>{
  const chosen=pool.slice().sort((a,b)=>(a.role==='user'?0:1)-(b.role==='user'?0:1)||(a.chatId??0)-(b.chatId??0))[0];
  return {state:'bound',...chosen,scope:'Historisch genannter Sollwert, keine bestätigte Spezifikation.'};
 }
+ function referenceFirstBatchIssue140(binding,tests,alreadyVerified){
+ if(!binding||alreadyVerified)return null;
+ if(binding.state!=='bound')return 'ORIGINAL_REFERENCE_UNRESOLVED: zuerst Originalquelle für bezeichneten Sollwert und Messfeld klären; bei fehlendem Beleg Sollwertfrage offen lassen.';
+ const targeted=Array.isArray(tests)&&tests.some(t=>(t.input?.text===binding.literal||t.input===binding.literal)&&(t.assertions?.some(x=>x.path===binding.field&&x.operator==='equals'&&typeof x.expected==='number'&&Number.isFinite(x.expected))||t.expect&&Object.prototype.hasOwnProperty.call(t.expect,binding.field)&&typeof t.expect[binding.field]==='number'&&Number.isFinite(t.expect[binding.field])));
+ return targeted?null:'ORIGINAL_METRIC_MISSING: erste Testgruppe muss die exakte ursprüngliche Eingabe und das gebundene Messfeld '+binding.field+' mit eigenem begründetem Sollwert enthalten; andere Felder allein sind kein Ersatz.';
+}
  function referenceTest140(binding,obs){
  if(binding?.state!=='bound')return null;
  for(let i=0;i<obs.length;i++){
@@ -8603,7 +8609,7 @@ const OpenWork305=(()=>{
     if(a.action==='finish'){finish=a;const pre=finalize(finish,rec.plan.requirements,rec.observations,pol,verifiedExpectationReview,null,null,null,input);if(pre.state==='model-supported-with-host-evidence'||round===maxDecisions-1||calls>=maxCalls||a.requirements.some(x=>x.status==='blocked'||x.status==='not_met')||!a.requirements.some(x=>x.status==='supported')&&rec.observations.some(x=>x.status==='failed'))break;
      rec.observations.push({origin:'host-completion-gate',status:'blocked',reason:'Abschluss noch nicht ausreichend belegt: '+JSON.stringify(pre.gates)+'. Prüfe offene Anforderungen oder melde Grenzen.',dataIncluded:false});finish=null;continue;
     }
-    const key=actionKey(a),issue=(verifiedExpectationReview&&a.toolId==='host:quality'&&a.method==='check_tool'&&a.input?.toolId===verifiedExpectationReview.toolId?'Geberwerkzeug ausgeschlossen; anderes registriertes Werkzeug erforderlich.':null)||allowed(a,caps,targets,pol,rec.observations)|| (attempted.has(key)?'Identische Aktion bereits versucht; andere Methode oder andere begründete Eingabe erforderlich.':null)|| (calls>=maxCalls?'Host-Aufrufbudget erreicht.':null);
+    const key=actionKey(a),issue=(verifiedExpectationReview&&a.toolId==='host:quality'&&a.method==='check_tool'&&a.input?.toolId===verifiedExpectationReview.toolId?'Geberwerkzeug ausgeschlossen; anderes registriertes Werkzeug erforderlich.':null)||allowed(a,caps,targets,pol,rec.observations)||(refIntent&&a.toolId==='host:quality'&&a.method==='check_tool'?referenceFirstBatchIssue140(referenceBinding140(input,rec.observations),a.input.tests,hasVerifiedTest(rec.observations)):null)|| (attempted.has(key)?'Identische Aktion bereits versucht; andere Methode oder andere begründete Eingabe erforderlich.':null)|| (calls>=maxCalls?'Host-Aufrufbudget erreicht.':null);
     if(issue){rec.observations.push({origin:'model-call',toolId:a.toolId,method:a.method,input:a.input,status:'blocked',reason:issue,dataIncluded:false});continue;}
     const testing=a.toolId==='host:quality'&&a.method==='check_tool';
     if(testing&&(tests>=maxTests||calls+2>maxCalls)){rec.observations.push({origin:'model-call',toolId:a.toolId,method:a.method,status:'blocked',reason:'Testbudget oder erforderlicher Rückleseplatz fehlt.',dataIncluded:false});continue;}
