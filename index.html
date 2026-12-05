@@ -6368,7 +6368,7 @@ const EvidenceCycle300=(()=>{
    decisions.push({status:'planned',model,reason:clean(plan.reason),actions:plan.actions});
    const batch=[],local=[];
    for(const raw of plan.actions){
-    const a={kind:raw.kind,term:raw.term.trim(),...(raw.offset!==undefined?{offset:raw.offset}:{}),...(raw.limit!==undefined?{limit:raw.limit}:{})},key=a.kind+'\0'+a.term.toLocaleLowerCase()+'\0'+(a.offset??0);
+    const a={kind:raw.kind,term:raw.term.trim(),...(raw.offset!==undefined?{offset:raw.offset}:{}),...(raw.limit!==undefined?{limit:raw.limit}:{})},key=a.kind+'\0'+a.term.toLocaleLowerCase()+(a.kind.startsWith('source_')?'\0'+(a.offset??0):'');
     if(seen.has(key))continue;seen.add(key);
     if(actionCount>=maxActions){observations.push({...a,status:'budget'});continue;}
     actionCount++;
@@ -6426,7 +6426,7 @@ const EvidenceCycle300=(()=>{
   if(provisionalDraft)notes.push('Vorläufiger Entwurf · vor der Recherche erzeugt · '+provisionalDraft.model+' · SHA-256 '+provisionalDraft.hash+'\nKein Originalbeleg, keine bestätigten Sollwerte.');
   if(policy.conflict)notes.push('Möglicherweise widersprüchliche Recherchevorgaben; externe Aktionen bleiben gesperrt.');
   for(const d of decisions)notes.push('Planung (Modellentscheidung, kein Prüfnachweis): '+d.status+(d.model?' · '+d.model:'')+' · '+d.reason);
-  for(const x of observations){notes.push(x.kind+' · '+x.term+' · '+x.status+(x.requestId?' · RequestID '+x.requestId:'')+(x.code?' · '+x.code:'')+(x.reason?' · '+x.reason:'')+(x.derivedFrom?' · Host-Korrektur aus: '+x.derivedFrom:'')+(x.alternatives?.length?' · zulässige Quellausschnitte: '+x.alternatives.join(', '):''));if(x.kind==='research'&&x.data?.rows)for(const h of x.data.rows)notes.push('  Suchtreffer: '+h.title+' · '+h.url);}
+  for(const x of observations){notes.push(x.kind+' · '+x.term+(x.kind==='source_read'&&x.status==='returned'?' · Offset '+x.data.offset+' · '+x.data.code.length+' Codezeichen · SHA-256 '+x.data.sha256:x.offset!==undefined?' · Offset '+x.offset:'')+' · '+x.status+(x.requestId?' · RequestID '+x.requestId:'')+(x.code?' · '+x.code:'')+(x.reason?' · '+x.reason:'')+(x.derivedFrom?' · Host-Korrektur aus: '+x.derivedFrom:'')+(x.alternatives?.length?' · zulässige Quellausschnitte: '+x.alternatives.join(', '):''));if(x.kind==='research'&&x.data?.rows)for(const h of x.data.rows)notes.push('  Suchtreffer: '+h.title+' · '+h.url);}
   if(selected.some(x=>x.status==='omitted-from-model-budget'))notes.push('Nicht alle Rückgaben an das Fachmodell übergeben: Kontextbudget.');
   if(needResearch&&!findings.length)notes.push('Status: unvollständig · geforderte externe Quellenprüfung nicht bestätigt; fachliche Urteile insoweit vorläufig. Keine Recherche als erfolgreich ausgeben.');
   if(observations.some(x=>x.derivedFrom))notes.push('Suchbegriffkorrektur: programmierte Host-Reparatur innerhalb des Schnittstellenvertrags; keine selbst erlernte Strategie. Freigabe der tatsächlich übertragenen Begriffe erforderlich.');
