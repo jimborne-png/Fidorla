@@ -2883,7 +2883,7 @@ const TransferTask297=(()=>{
   if(audit.profile!=='ascii-text-count-oracle-v2'||!audit.checked.length)return null;
   const rows=measured.map((r,i)=>{
    const checked=audit.checked.includes(i),test=audit.corrected[i],changed=checked&&!eq(v.cases[i].expected,test.expected),now=checked?actualPass(r.actual,test):r.ok;
-   return {index:i,requestId:r.requestId,kind:r.kind,checked,input:r.input,originalExpected:r.expected,reviewedExpected:test.expected??null,actual:r.actual,originalOK:r.ok,reviewedOK:now,classification:!checked?'original-only':changed?(now?'expectation-conflict-resolved':'expectation-conflict-and-output-deviation'):(now?'matches-local-reference':'output-deviation-from-local-reference')};
+   return {index:i,requestId:r.requestId,kind:r.kind,checked,input:r.input,originalExpected:r.expected??r.assertions??null,reviewedExpected:test.expected??test.assertions??null,actual:r.actual,originalOK:r.ok,reviewedOK:now,classification:!checked?(audit.unresolved.includes(i)?'unresolved-original-only':'original-only'):changed?(now?'expectation-conflict-resolved':'expectation-conflict-and-output-deviation'):(now?'matches-local-reference':'output-deviation-from-local-reference')};
   });
   const body={version:'expectation-review-1',project:p,transferId:v.id,toolId:v.toolId,toolName:v.toolName,sourceHash:v.sourceHash,baseVersion:v.baseVersion,originalHash:await sha256Text(JSON.stringify(v)),profile:audit.profile,findings:audit.findings,unresolved:audit.unresolved,rows,originalPassed:rows.filter(x=>x.originalOK).length,reviewedPassed:rows.filter(x=>x.reviewedOK).length,checkedCount:audit.checked.length,checkedPassed:rows.filter(x=>x.checked&&x.reviewedOK).length,total:rows.length};
   const proofHash=await sha256Text(JSON.stringify(body));
