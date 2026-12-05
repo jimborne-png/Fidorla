@@ -3230,7 +3230,7 @@ const TransferTask297=(()=>{
  }
  function adaptiveReport(v){
   const lines=['Adaptive Methodenwahl · '+v.id,'HTML-Version: 2.3.121 · Projekt '+v.project,'Status: '+v.state,'Zustandsprinzip: '+v.donor.sourceId,'Grenznachweis: '+v.discoveryId,'Inventar-SHA-256: '+v.inventoryHash,'Entscheidung: '+v.reason];
-  if(v.target)lines.push('Alternativer Empfänger: '+v.target.name+' · '+v.target.id+' / '+v.target.method+' V'+v.target.version,'Alternatives Prinzip: '+v.rule.id+' · '+v.rule.principle,'Geber des alternativen Prinzips: '+v.rule.source.toolId+' · '+v.rule.source.episodeId);
+  if(v.target)lines.push('Alternativer Empfänger: '+v.target.name+' · '+v.target.id+' / '+v.target.method+' V'+v.target.version,'Alternatives Prinzip (begrenzte Anwendung: alte und neue Fälle trennen): '+v.rule.id+' · '+v.rule.principle,'Geber des alternativen Prinzips: '+v.rule.source.toolId+' · '+v.rule.source.episodeId);
   if(v.result)lines.push('Prüfauftrag: '+v.result.transferId,'Historische Fälle '+v.result.history.passed+'/'+v.result.history.total+' · neue Fälle '+v.result.newCases.passed+'/'+v.result.newCases.total,'Ausführungsbelege: '+v.result.requestIds.join(', '));
   lines.push('Alternative Prüfmethodik, kein Nachweis der Zustandsregel; keine Zustandsunabhängigkeit aus dem Inventar abgeleitet. Modell-Spezifikation und vorab bestätigte Sollwerte; keine unabhängige fachliche Referenz oder kausale Lernwirkung behauptet. Keine Werkzeugrevision oder Regelaktivierung.');
   return clean(lines.join('\n'));
@@ -3263,7 +3263,7 @@ const TransferTask297=(()=>{
    if(!v.approved){if(!await Modal.confirm('Alternatives Entwicklungsprinzip praktisch prüfen? Historische und neue Sollwerte eines anderen Werkzeugs; keine Revision, keine Aktivierung. Weitere Freigaben bleiben im Prüfpfad erhalten.',{details:JSON.stringify({target:v.target,rule:v.rule.id,task:v.task},null,2),signal})){v.state='declined';await save();return adaptiveReport(v);}v.approved=true;v.state='running';await save();}
    const previous=(await Storage.all('memory')).filter(x=>x.id?.startsWith('transfer297:'+p+':')&&x.value?.task===v.task).sort((a,b)=>(b.value.updated||b.value.time)-(a.value.updated||a.value.time))[0]?.value;guard();
    let response='';
-   if(!previous||resumable(previous,p))response=await run(v.task,signal);
+   if(!previous||resumable(previous,p))response=await run(v.task,signal,{target:v.target,rule:v.rule});
    guard();const record=(await Storage.all('memory')).filter(x=>x.id?.startsWith('transfer297:'+p+':')&&x.value?.task===v.task).sort((a,b)=>(b.value.updated||b.value.time)-(a.value.updated||a.value.time))[0]?.value;guard();
    v.childId=record?.id||null;
    const result=await alternativeBaseline(record,p,signal);
@@ -3335,7 +3335,12 @@ const TransferTask297=(()=>{
    const eligible=[],excluded=[];
    for(const tool of [...inventory].sort((a,b)=>a.id.localeCompare(b.id))){guard();try{const target=await methodTarget(tool,p,donor,guard);if(target)eligible.push(target);else excluded.push({id:tool.id,reason:'Keine unabhängig gebundene unterstützte Zustandsvorbedingung / kein anderer geeigneter Quellstand'});}catch(e){guard();excluded.push({id:tool.id,reason:clean(e.message||e.name).slice(0,300)});}}
    rec.selection={checked:inventory.length,eligible:eligible.map(x=>x.toolId),excluded};await save();
-   if(!eligible.length){rec.state='no-eligible-target';rec.reason='Kein anderes registriertes Werkzeug mit eigenem historischen Fixture-Nachweis und abweichendem Quellhash. Geber wird nicht erneut als Empfänger benutzt; keine Ausführung im bisherigen Prüfpfad.';await save();return methodReport(rec)+'\n\n'+await discoverMethodTransfer(p,donor,inventory,signal);}
+   if(!eligible.length){rec.state='no-eligible-target';rec.reason='Kein anderes registriertes Werkzeug mit eigenem historischen Fixture-Nachweis und abweichendem Quellhash. Geber wird nicht erneut als Empfänger benutzt; keine Ausführung im bisherigen Prüfpfad.';await save();
+    const snapshot=await adaptiveInventory(inventory,p,donor,guard),inventoryHash=await sha256Text(JSON.stringify(snapshot));
+    const remembered=rows.filter(x=>x.id?.startsWith(adaptivePrefix(p))&&x.value?.id===x.id&&x.value.project===p&&eq(x.value.donor,donor)&&x.value.inventoryHash===inventoryHash&&eq(x.value.inventory,snapshot)).sort((a,b)=>b.value.time-a.value.time)[0]?.value;
+    const priorDiscovery=remembered&&rows.find(x=>x.id===remembered.discoveryId)?.value;
+    if(priorDiscovery?.state==='no-discoverable-target'&&priorDiscovery.project===p&&eq(priorDiscovery.donor,donor))return methodReport(rec)+'\n\nZustandsanalyse nicht wiederholt: unverändertes Inventar, gespeicherter Grenznachweis '+priorDiscovery.id+' bleibt erhalten.\n\n'+await adaptiveAlternative(p,donor,inventory,priorDiscovery,signal);
+    return methodReport(rec)+'\n\n'+await discoverMethodTransfer(p,donor,inventory,signal);}
    const prior=rows.filter(r=>r.id?.startsWith(methodPrefix(p))&&r.value?.donor?.sourceId===donor.sourceId&&r.value?.target&&['measured','counter-observation'].includes(r.value.state));
    const target=eligible.find(t=>!prior.some(r=>r.value.target.toolId===t.toolId&&r.value.target.sourceHash===t.sourceHash));
    if(!target){rec.state='already-measured';rec.reason='Alle geeigneten Empfängerstände wurden bereits vollständig gemessen. Keine Wiederholung zur Umgehung einer Gegenbeobachtung.';await save();return methodReport(rec);}
@@ -3429,7 +3434,7 @@ const TransferTask297=(()=>{
   else lines.push('Keine bestätigte neue Aktivierung. Offene Ziele sind kein erfolgreicher Abschluss.');
   if(v.error)lines.push('Hindernis: '+v.error);return clean(lines.join('\n'));
  }
- async function run(task,signal){
+ async function run(task,signal,boundAlternative=null){
   const p=FidorlaProjects.id(),guard=()=>{signal?.throwIfAborted();if(FidorlaProjects.id()!==p)throw Error('Projekt gewechselt.');};
   const all=(await Storage.all('memory')).filter(r=>typeof r.id==='string'&&r.id.startsWith('transfer297:'+p+':')&&r.value?.id===r.id&&r.value.project===p).map(r=>r.value);guard();
   const explicit=resumeIntent(task),requested=explicit?String(task).match(/transfer297:[^\s.!]+/iu)?.[0]:null;
@@ -3453,6 +3458,7 @@ const TransferTask297=(()=>{
    if(!selected(choice,inventory))throw Error('Gespeicherte Werkzeugauswahl nicht mehr geeignet.');
    const target=inventory.find(t=>t.id===choice.toolId),tool=await Storage.get('tools',choice.toolId);guard();if(!tool||tool.active+1!==target.version||!Core210.methods(tool).includes(choice.method))throw Error('Ausgewähltes Werkzeug zwischenzeitlich geändert.');
    const source=tool.versions[tool.active].code,hash=await sha256Text(source);
+   if(boundAlternative&&(!readOnly(task)||boundAlternative.target.id!==tool.id||boundAlternative.target.version!==tool.active+1||boundAlternative.target.sourceHash!==hash||boundAlternative.target.method!==choice.method||!rules.some(x=>x.id===boundAlternative.rule.id&&x.source.episodeId===boundAlternative.rule.source.episodeId&&x.source.toolId!==tool.id)))throw Error('Alternativauftrag nicht mehr an ausgewählten Quellstand und Erfahrungsprinzip gebunden; keine Ausführung.');
    if(v.sourceHash&&(v.sourceHash!==hash||v.baseVersion!==tool.active+1||v.toolId!==tool.id||v.method!==choice.method))throw Error('Gespeicherte Ausgangsversion geändert; keine weitere Ausführung.');
    if(!v.selection){Object.assign(v,{selection:choice,selectionOrigin:'lokale Registerentscheidung',toolId:tool.id,toolName:target.name,method:choice.method,baseVersion:tool.active+1,sourceHash:hash,state:'source-open'});v.transferUse=rules.filter(x=>x.source.toolId!==tool.id).map(x=>({id:x.id,fromTool:x.source.toolId,fromEpisode:x.source.episodeId}));await save();}
    if(!v.transferUse?.length||!v.transferUse.every(y=>rules.some(x=>x.id===y.id&&x.source.toolId===y.fromTool&&x.source.episodeId===y.fromEpisode)))throw Error('Ursprüngliche Transferprinzipien nicht erneut bestätigt.');
