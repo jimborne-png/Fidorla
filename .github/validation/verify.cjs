@@ -2,7 +2,7 @@
 // Independent static validation. Never execute candidate application code.
 const REPOSITORY='jimborne-png/Fidorla', FORMAT='fidorla-github-patch-1';
 const EDITABLE=new Set(['Memory233','Experience217','Context216','Context211','Capability212','Growth77','Goal78','Development74','Local65','Reason68']);
-const RISK=new Set(['eval','Function','fetch','XMLHttpRequest','WebSocket','EventSource','localStorage','sessionStorage','indexedDB','Vault','CryptoBox','Storage','Router','parent','top','opener','cookie','sendBeacon','Worker','SharedWorker','serviceWorker','innerHTML','outerHTML','srcdoc','constructor','__proto__','importScripts','globalThis','window','document','navigator','GitHub196','WebResearch307','Host220','Source234','Hygiene232','Modal','ChatFirst237','location','postMessage','import()']);
+const RISK=new Set(['eval','Function','fetch','XMLHttpRequest','WebSocket','EventSource','localStorage','sessionStorage','indexedDB','Vault','CryptoBox','Storage','Router','parent','top','opener','cookie','sendBeacon','Worker','SharedWorker','serviceWorker','innerHTML','outerHTML','srcdoc','constructor','__proto__','importScripts','globalThis','window','document','navigator','GitHub196','WebResearch307','AutoWeb308','Host220','Source234','Hygiene232','Modal','ChatFirst237','location','postMessage','import()']);
 const FIELDS=['format','repository','branch','path','baseCommit','baseTree','baseBlob','baseSha256','candidateSha256','offsetUnit','edits','validation','packageSha256'];
 const hex40=/^[a-f0-9]{40}$/,hex64=/^[a-f0-9]{64}$/;
 function need(ok,msg){if(!ok)throw Error(msg);}

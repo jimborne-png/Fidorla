@@ -15,7 +15,7 @@ const report={schema:'web-research-live-1',state:'unconfirmed',scope:'Real publi
    headersByProvider.set(new URL(url).hostname,{http:response.status,allowOrigin:response.headers.get('access-control-allow-origin')});return response;
   }};
   vm.createContext(box);vm.runInContext('const '+s.main.code.slice(ds[0].start,ds[0].end)+';this.web=WebResearch307;',box,{timeout:5000});
-  const queries=[['wiki-de','Photovoltaik'],['wiki-en','Photovoltaics'],['crossref','photovoltaic solar cell efficiency'],['europe-pmc','malaria vaccine'],['github','javascript parser']];
+  const queries=[['wiki-de','Photovoltaik'],['wiki-en','Photovoltaics'],['crossref','photovoltaic solar cell efficiency'],['europe-pmc','malaria vaccine'],['github','javascript parser'],['news-context','climate'],['news-index','climate']];
   for(const [provider,query] of queries){
    const result=await box.web.collect({query,providers:[provider]});const a=result.attempts[0],host=new URL(box.web.endpoint(provider,query)).hostname,h=headersByProvider.get(host)||{};
    report.providers.push({provider,query,status:a?.state||'unconfirmed',count:result.sources.length,http:h.http??null,allowOrigin:h.allowOrigin??null,corsHeaderCompatible:h.allowOrigin==='*'||h.allowOrigin===origin,sourceTypes:[...new Set(result.sources.map(x=>x.kind))],firstSource:result.sources[0]?{title:result.sources[0].title,url:result.sources[0].url}:null,...(a?.error?{error:a.error}:{})});
