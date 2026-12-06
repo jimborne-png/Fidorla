@@ -41,12 +41,16 @@ jobs:
         run: node .github/validation/verify.cjs
       - name: Staging guard self-tests (no writes)
         run: node .github/validation/stage.cjs --self-test
+      - name: Rehearse actual patch in isolated Git repository (no remote writes)
+        run: node .github/validation/rehearse.cjs
       - name: Upload validation evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: fidorla-stage-validation-${{ github.run_id }}-${{ github.run_attempt }}
-          path: validation-report.json
+          path: |
+            validation-report.json
+            rehearsal-report.json
           if-no-files-found: error
           retention-days: 30
   stage:

@@ -72,6 +72,8 @@ async function selfTest(hash){
  need(rows.every(x=>x.ok),'Stage self-tests failed: '+JSON.stringify(rows));return rows;
 }
 
+module.exports={stagePatch,reconstruct};
+
 if(require.main===module)(async()=>{
  const fs=require('node:fs'),crypto=require('node:crypto'),vm=require('node:vm'),cp=require('node:child_process'),verify=require('./verify.cjs');
  const hash=s=>crypto.createHash('sha256').update(s,'utf8').digest('hex');
