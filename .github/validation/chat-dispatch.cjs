@@ -1,0 +1,43 @@
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto'),verify=require('./verify.cjs');
+const hash=s=>crypto.createHash('sha256').update(s,'utf8').digest('hex');
+const rows=[],report={schema:'fidorla-chat-dispatch-tests-1',scope:'Actual extracted functions, simulated network and UI; no real token, remote write or browser run.',state:'failed',rows};
+(async()=>{
+ try{
+  const html=fs.readFileSync('index.html','utf8'),s=verify.scripts(html),vendor=s.rows.filter(x=>/\bid\s*=\s*["']studio79-acorn["']/i.test(x.attr));
+  verify.need(vendor.length===1,'Trusted parser missing');const parser={};vm.runInNewContext(vendor[0].code,parser,{timeout:5000});
+  const ast=parser.acorn.parse(s.main.code,{ecmaVersion:'latest',sourceType:'module'});
+  function extract(root,name){const ds=ast.body.filter(x=>x.type==='VariableDeclaration').flatMap(x=>x.declarations).filter(d=>d.id.name===root);verify.need(ds.length===1,'Root missing');const fs=ds[0].init.callee.body.body.filter(n=>n.type==='FunctionDeclaration'&&n.id.name===name);verify.need(fs.length===1,'Function missing');return s.main.code.slice(fs[0].start,fs[0].end);}
+  const token='github_pat_'+ 'Z'.repeat(60),p={format:'fidorla-github-patch-1',repository:'jimborne-png/Fidorla',branch:'main',path:'index.html',baseCommit:'a'.repeat(40),baseTree:'b'.repeat(40),baseBlob:'c'.repeat(40),baseSha256:'d'.repeat(64),candidateSha256:'e'.repeat(64),offsetUnit:'UTF-16',edits:[{function:'Memory233.splitKnown',offset:1,before:'x',after:'y'}],validation:'static-only'};
+  p.packageSha256=hash(JSON.stringify(p));
+  const calls=[];let response,offline=false;
+  const sandbox={TextEncoder,AbortController,setTimeout,clearTimeout,sha256Text:async s=>hash(s),Local65:{offline:()=>offline},fetch:async(url,opts)=>{calls.push({url,opts});if(response instanceof Error)throw response;return response;}};
+  vm.createContext(sandbox);vm.runInContext(extract('Source234','dispatchTransport200'),sandbox,{timeout:5000});
+  const fn=sandbox.dispatchTransport200;
+  async function check(name,work){let ok=false,error;try{ok=!!(await work());}catch(e){error=String(e.message).slice(0,100);}rows.push({name,ok,...(error?{error}:{})});}
+  const rejected=async(f)=>{try{await f();return false;}catch{return true;}};
+  await check('200 yields actual run ID; fixed endpoint and inputs',async()=>{calls.length=0;response={status:200,json:async()=>({workflow_run_id:42,html_url:'https://invalid.example/'})};const r=await fn(p,token);const c=calls[0],b=JSON.parse(c.opts.body);return r.state==='accepted'&&r.runId===42&&calls.length===1&&c.url==='https://api.github.com/repos/jimborne-png/Fidorla/actions/workflows/fidorla-stage.yml/dispatches'&&c.opts.redirect==='error'&&c.opts.credentials==='omit'&&c.opts.headers.Authorization==='Bearer '+token&&b.ref==='main'&&b.inputs.confirm_stage===true&&b.inputs.create_draft_pr===false&&b.inputs.patch_json===JSON.stringify(p)&&!JSON.stringify(r).includes(token);});
+  await check('204 accepted without invented ID',async()=>{response={status:204};const r=await fn(p,token);return r.state==='accepted'&&r.runId===null;});
+  await check('401 not accepted',async()=>{response={status:401};return (await fn(p,token)).state==='rejected';});
+  await check('network ambiguity, no retry or leaked error',async()=>{calls.length=0;response=Error(token);const r=await fn(p,token);return r.state==='unknown'&&calls.length===1&&!JSON.stringify(r).includes(token);});
+  await check('invalid token rejected before network',async()=>{calls.length=0;return await rejected(()=>fn(p,'ghp_abc'))&&calls.length===0;});
+  await check('wrong target and tampered package rejected',async()=>{calls.length=0;return await rejected(()=>fn({...p,branch:'other'},token))&&await rejected(()=>fn({...p,candidateSha256:'0'.repeat(64)},token))&&calls.length===0;});
+  await check('oversize rejected',async()=>{calls.length=0;const x={...p,edits:[{function:'Memory233.splitKnown',offset:0,before:'',after:'a'.repeat(60001)}]};delete x.packageSha256;x.packageSha256=hash(JSON.stringify(x));return await rejected(()=>fn(x,token))&&calls.length===0;});
+  await check('offline and pre-aborted rejected',async()=>{calls.length=0;offline=true;const a=await rejected(()=>fn(p,token));offline=false;const c=new AbortController();c.abort();return a&&await rejected(()=>fn(p,token,c.signal))&&calls.length===0;});
+  const commit='1'.repeat(40),tree='2'.repeat(40),blob='3'.repeat(40),branch='fidorla/patch-'+p.packageSha256,ref='refs/heads/'+branch;
+  let tamper='',reads=0;const baseEntry={path:'index.html',mode:'100644',type:'blob',sha:p.baseBlob},other={path:'sw.js',mode:'100644',type:'blob',sha:'4'.repeat(40)};
+  const e={repository:p.repository,branch:'main',gate:()=>{},sha:x=>{if(!/^[a-f0-9]{40}$/.test(x))throw Error('sha');return x;},latest:async()=>({commit:p.baseCommit}),verifiedFile:async()=>({tree,blob,sha256:tamper==='file'?'0'.repeat(64):p.candidateSha256}),json:async url=>{
+   if(url==='/git/ref/heads/'+branch){reads++;return {ref,object:{type:'commit',sha:tamper==='race'&&reads>1?'9'.repeat(40):commit}};}
+   if(url==='/git/commits/'+commit)return {sha:commit,parents:[{sha:tamper==='parent'?'9'.repeat(40):p.baseCommit}],tree:{sha:tree}};
+   if(url==='/git/commits/'+p.baseCommit)return {sha:p.baseCommit,tree:{sha:p.baseTree}};
+   if(url==='/git/trees/'+p.baseTree)return {sha:p.baseTree,truncated:false,tree:[baseEntry,other]};
+   if(url==='/git/trees/'+tree)return {sha:tree,truncated:false,tree:[{...baseEntry,sha:blob},tamper==='other'?{...other,sha:'9'.repeat(40)}:other]};
+   throw Error('unexpected path');
+  }};
+  vm.createContext(e);vm.runInContext(extract('GitHub196','stagedEvidence'),e,{timeout:5000});
+  await check('actual evidence function validates parent, tree, file, branch',async()=>{reads=0;const r=await e.stagedEvidence(p);return r.state==='candidate-verified'&&r.commit===commit&&r.mainStillAtBase===true&&reads===2;});
+  for(const kind of ['parent','file','other','race'])await check('evidence rejects '+kind,async()=>{tamper=kind;reads=0;return rejected(()=>e.stagedEvidence(p));});
+  verify.need(rows.every(x=>x.ok),'Chat dispatch tests failed');report.state='passed';
+ }catch(e){report.error=String(e.message||e).slice(0,500);process.exitCode=1;}
+ finally{fs.writeFileSync('chat-dispatch-report.json',JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify(report,null,2));}
+})();

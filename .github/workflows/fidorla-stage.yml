@@ -43,6 +43,8 @@ jobs:
         run: node .github/validation/stage.cjs --self-test
       - name: Rehearse actual patch in isolated Git repository (no remote writes)
         run: node .github/validation/rehearse.cjs
+      - name: Chat dispatch transport and evidence contract tests (mock API, no writes)
+        run: node .github/validation/chat-dispatch.cjs
       - name: Upload validation evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -51,6 +53,7 @@ jobs:
           path: |
             validation-report.json
             rehearsal-report.json
+            chat-dispatch-report.json
           if-no-files-found: error
           retention-days: 30
   stage:
