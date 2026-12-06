@@ -1,0 +1,26 @@
+name: Fidorla public research live probe
+on:
+  push:
+    branches: [main]
+    paths: ['.github/validation/web-research-live.cjs', '.github/workflows/fidorla-web-research-live.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: node .github/validation/web-research-live.cjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: web-research-live-report-${{ github.run_id }}
+          path: web-research-live-report.json
+          if-no-files-found: error
+          retention-days: 30
