@@ -4,7 +4,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto'),cp=require('node:child_process'),verify=require('./verify.cjs');
 const {reconstruct}=require('./stage.cjs'),need=verify.need;
 const hash=x=>crypto.createHash('sha256').update(x,'utf8').digest('hex');
-const builtins=new Set(['Array.isArray','Math.abs','Math.floor','Math.max','Number','Number.isFinite','String','Error','arr']);
+const builtins=new Set(['Array.isArray','Math.abs','Math.floor','Math.max','Number','Number.isFinite','String','Error','arr','size']);
 const forbidden=new Set(['constructor','prototype','__proto__','caller','callee','arguments']);
 function evaluate(fn,args){
  let fuel=10000;
@@ -24,12 +24,13 @@ function evaluate(fn,args){
     case 'Array.isArray':return Array.isArray(a[0]);
     case 'Math.abs':return Math.abs(a[0]);case 'Math.floor':return Math.floor(a[0]);case 'Math.max':return Math.max(...a);
     case 'Number':return Number(a[0]);case 'Number.isFinite':return Number.isFinite(a[0]);case 'String':return String(a[0]);
-    case 'Error':return {[err]:String(a[0])};case 'arr':return Array.isArray(a[0])?a[0]:[];
+    case 'Error':return {[err]:String(a[0])};case 'arr':return Array.isArray(a[0])?a[0]:[];case 'size':return JSON.stringify(a[0]??null).length;
    }
   }
   need(c.type==='MemberExpression'&&!c.computed,'Unsupported call');
   const o=ex(c.object,e),m=c.property.name;
   if(typeof o==='string'&&m==='replace'){need(a.length===2&&a.every(x=>typeof x==='string'),'Only literal string replacement');return o.replace(a[0],a[1]);}
+  if(Array.isArray(o)&&m==='push'){need(o.length<100&&a.length===1,'Array budget');return o.push(a[0]);}
   if(Array.isArray(o)&&['every','some','filter'].includes(m)){need(o.length<=100&&a.length===1&&a[0]?.[marker],'Unsupported array callback');const cb=a[0];return Array.prototype[m].call(o,(x,i)=>{tick();const local=Object.create(cb.env);cb.node.params.forEach((p,j)=>bind(local,p,[x,i][j]));return ex(cb.node.body,local);});}
   throw Error('Unsupported member call '+m);
  }
@@ -44,6 +45,7 @@ function evaluate(fn,args){
    case 'ObjectExpression':{const o=Object.create(null);for(const p of n.properties){need(p.type==='Property'&&p.kind==='init'&&!p.method,'Unsupported object member');const k=key(p.computed?ex(p.key,e):p.key.type==='Identifier'?p.key.name:p.key.value);o[k]=ex(p.value,e);}return o;}
    case 'ArrayExpression':return n.elements.map(x=>ex(x,e));
    case 'CallExpression':return invoke(n,e);
+   case 'AssignmentExpression':{need(n.left.type==='Identifier'&&n.operator==='+='&&Object.hasOwn(e,n.left.name),'Unsupported assignment');const v=read(e,n.left.name)+ex(n.right,e);e[n.left.name]=v;return v;}
    case 'UnaryExpression':{const a=ex(n.argument,e);switch(n.operator){case '!':return !a;case 'typeof':return typeof a;case '-':return -a;case '+':return +a;default:throw Error('Unsupported unary');}}
    case 'LogicalExpression':{const a=ex(n.left,e);if(n.operator==='&&')return a&&ex(n.right,e);if(n.operator==='||')return a||ex(n.right,e);if(n.operator==='??')return a??ex(n.right,e);throw Error('Unsupported logical');}
    case 'ConditionalExpression':return ex(n.test,e)?ex(n.consequent,e):ex(n.alternate,e);
@@ -55,6 +57,8 @@ function evaluate(fn,args){
   case 'BlockStatement':for(const s of n.body){const r=stmt(s,e);if(r)return r;}return null;
   case 'VariableDeclaration':need(n.kind==='const'||n.kind==='let','Unsupported declaration');for(const d of n.declarations)bind(e,d.id,ex(d.init,e));return null;
   case 'IfStatement':return ex(n.test,e)?stmt(n.consequent,e):n.alternate?stmt(n.alternate,e):null;
+  case 'ExpressionStatement':ex(n.expression,e);return null;
+  case 'ForOfStatement':{need(n.left.type==='VariableDeclaration'&&n.left.declarations.length===1&&!n.await,'Unsupported iteration');const xs=ex(n.right,e);need(Array.isArray(xs)&&xs.length<=100,'Iteration budget');for(const x of xs){tick();bind(e,n.left.declarations[0].id,x);const r=stmt(n.body,e);if(r)return r;}return null;}
   case 'ReturnStatement':return {returned:true,value:n.argument?ex(n.argument,e):undefined};
   case 'ThrowStatement':{const v=ex(n.argument,e);need(v?.[err]!==undefined,'Unsupported throw');return {thrown:true,message:v[err]};}
   default:throw Error('Unsupported statement '+n.type);
@@ -69,8 +73,8 @@ const value=x=>({kind:'value',value:x}),throws=message=>({kind:'throw',message})
 const range='Zahl außerhalb des lokalen Rechenbereichs.';
 const status=(overrides={})=>({id:null,state:'unbekannt',historical:true,technicalGoals:0,confirmedGoals:0,complete:false,receipts:0,...overrides});
 const suites={
- 'Context216.allowed':[
-  [[{project:'p'},'p'],value(true)],[[{project:'other'},'p'],value(false)],[[{},'legacy'],value(true)],[[{},'p'],value(false)],[[null,'p'],value(null)]],
+ 'Context211.take':[
+  [[['a','b'],10],value(['a','b'])],[[['a','b'],6],value(['a'])],[[['oversized','a'],6],value(['a'])],[[[],2],value([])],[[null,100],value([])]],
  'Context211.shape':[
   [[null],value('')],[[[]],value('')],[[{currentUserMessage:'a',context:{}}],value('main')],[[{currentUserMessage:'a',history:[],work:{}}],value('creative')],[[{task:'a',tools:[],history:[],work:{}}],value('select')],[[{task:'a',tools:[],history:[]}],value('')]],
  'Context211.cap':[
@@ -84,7 +88,7 @@ const suites={
   [[{id:'a',state:'Modell meldet Ziel erreicht',plan:{goals:['g','h']},progress:[{key:'g',done:true,requestId:'r'}],receipts:[{id:'r'}]}],value(status({id:'a',state:'Modell meldet Ziel erreicht',technicalGoals:2,confirmedGoals:1,receipts:1}))]]
 };
 function same(a,b){return JSON.stringify(a)===JSON.stringify(b);}
-function runCases(fn,cases){return cases.map(([args,expected],i)=>{try{const actual=evaluate(fn,args);return {case:i+1,ok:same(actual,expected),expected,actual};}catch(e){return {case:i+1,ok:false,expected,error:String(e.message||e).slice(0,200)};}});}
+function runCases(fn,cases){return cases.map(([args,expected],i)=>{try{const actual=evaluate(fn,JSON.parse(JSON.stringify(args)));return {case:i+1,ok:same(actual,expected),expected,actual};}catch(e){return {case:i+1,ok:false,expected,error:String(e.message||e).slice(0,200)};}});}
 function getTargets(html,parse){
  const m=verify.scripts(html).main,ast=parse(m.code,{ecmaVersion:'latest',sourceType:'module'}),out=new Map();
  for(const x of ast.body)if(x.type==='VariableDeclaration')for(const d of x.declarations){const root=d.id.name;if(!root||d.init?.type!=='CallExpression')continue;for(const f of d.init.callee?.body?.body||[])if(f.type==='FunctionDeclaration'&&Object.hasOwn(suites,root+'.'+f.id.name))out.set(root+'.'+f.id.name,f);}
