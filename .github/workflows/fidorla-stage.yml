@@ -47,6 +47,8 @@ jobs:
         run: node .github/validation/chat-dispatch.cjs
       - name: Functional regression gate (restricted AST, no candidate JavaScript execution)
         run: node .github/validation/functional-regression.cjs
+      - name: Constructive web research contract tests
+        run: node .github/validation/web-research.cjs
       - name: Upload validation evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -57,6 +59,7 @@ jobs:
             rehearsal-report.json
             chat-dispatch-report.json
             functional-regression-report.json
+            web-research-report.json
           if-no-files-found: error
           retention-days: 30
   stage:
