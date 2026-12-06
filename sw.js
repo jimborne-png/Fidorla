@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE = 'fidorla-v2.3.218';
+const CACHE = 'fidorla-v2.3.219';
 const SHELL = new URL('index.html', self.registration.scope).href;
 const ROOT = new URL('./', self.registration.scope).href;
 const BACKGROUND = new URL('fidorla-background.webp', self.registration.scope).href;
