@@ -100,10 +100,12 @@ function selfTest(parse,hash){
  need(checks.every(c=>c.ok),'Independent validator self-test failed: '+JSON.stringify(checks));return checks;
 }
 
+module.exports={validatePatch,selfTest,parseAll,scripts,need};
+if(require.main===module){
 const fs=require('node:fs'),crypto=require('node:crypto'),vm=require('node:vm'),cp=require('node:child_process');
 const hash=s=>crypto.createHash('sha256').update(s,'utf8').digest('hex');
 const git=(...args)=>cp.execFileSync('git',args,{encoding:'utf8',maxBuffer:5*1024*1024}).trim();
-const report={schema:'fidorla-validation-1',validator:'2.3.198',runId:process.env.GITHUB_RUN_ID||null,runAttempt:process.env.GITHUB_RUN_ATTEMPT||null,commit:null,event:process.env.GITHUB_EVENT_NAME||'local',state:'failed',checks:[],scope:'Static validation; no candidate execution or deployment.'};
+const report={schema:'fidorla-validation-1',validator:'2.3.199',runId:process.env.GITHUB_RUN_ID||null,runAttempt:process.env.GITHUB_RUN_ATTEMPT||null,commit:null,event:process.env.GITHUB_EVENT_NAME||'local',state:'failed',checks:[],scope:'Static validation; no candidate execution or deployment.'};
 try{
  const original=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');
  const sha=git('rev-parse','HEAD');report.commit=sha;
@@ -133,3 +135,5 @@ try{
  report.state='passed';
 }catch(e){report.error=String(e?.message||e).slice(0,1000);process.exitCode=1;}
 finally{fs.writeFileSync('validation-report.json',JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify(report,null,2));if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## Fidorla validation\n\nState: **'+report.state+'**\n\nCommit: '+(report.commit||'unknown')+'\n\nPackage: '+(report.patch?.packageSha256||report.requestedPackageSha256||'baseline')+'\n\nStatic checks only; no candidate execution or deployment.\n');}
+
+}
