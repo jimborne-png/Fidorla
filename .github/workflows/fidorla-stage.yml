@@ -45,6 +45,8 @@ jobs:
         run: node .github/validation/rehearse.cjs
       - name: Chat dispatch transport and evidence contract tests (mock API, no writes)
         run: node .github/validation/chat-dispatch.cjs
+      - name: Functional regression gate (restricted AST, no candidate JavaScript execution)
+        run: node .github/validation/functional-regression.cjs
       - name: Upload validation evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -54,6 +56,7 @@ jobs:
             validation-report.json
             rehearsal-report.json
             chat-dispatch-report.json
+            functional-regression-report.json
           if-no-files-found: error
           retention-days: 30
   stage:
