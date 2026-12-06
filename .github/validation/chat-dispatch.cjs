@@ -65,8 +65,22 @@ const rows=[],report={schema:'fidorla-chat-dispatch-tests-1',scope:'Actual extra
   const actualIx226={js:s.main.code,items:[{id:'Context211.history@'+histNode225.start,qualified:'Context211.history',editable:true,chars:histNode225.end-histNode225.start,start:histNode225.start,end:histNode225.end}]};
   const local226={};vm.createContext(local226);vm.runInContext(extract('Source234','localFunctionalTarget226'),local226,{timeout:5000});vm.runInContext(extract('Router','selectionAttemptLimit226'),local226,{timeout:5000});
   const task226="Analysiere deinen zuletzt selbst entwickelten und auf GitHub bereitgestellten Patch. Prüfe, ob er tatsächlich eine funktionale Verbesserung bewirkt oder lediglich Versionsangaben und Beschreibungstexte verändert. Leite daraus eine übertragbare Entwicklungsmethode ab. Identifiziere anschließend eine konkrete funktionale Schwachstelle deiner eigenen Hauptanwendung und entwickle eigenständig einen überprüfbaren GitHub-Patch, dessen Nutzen anhand messbarer Vorher-Nachher-Kriterien nachgewiesen werden kann. Vermeide rein kosmetische Änderungen.";
-  await check('delegated functional task selects real bounded source locally',()=>local226.localFunctionalTarget226(actualIx226,task226)?.ids[0]===actualIx226.items[0].id);
-  await check('local target is not inferred for unrelated, read-only or protected source',()=>local226.localFunctionalTarget226(actualIx226,'Erstelle einen Song')===null&&local226.localFunctionalTarget226(actualIx226,task226+' Nur analysieren.')===null&&local226.localFunctionalTarget226({...actualIx226,items:[{...actualIx226.items[0],editable:false}]},task226)===null);
+  // The actual target is now fixed. Keep the old source pattern as a labelled synthetic counterexample.
+  await check('resolved local defect is no longer selected',()=>local226.localFunctionalTarget226(actualIx226,task226)===null);
+  const oldPattern226="function history(rows,t,limit,work){const seen=new Set();for(const x of rows){const text=x.text;if(seen.has(text))continue;seen.add(text);const c={role:x.role,text};}}";
+  const oldIx226={js:oldPattern226,items:[{...actualIx226.items[0],start:0,end:oldPattern226.length,chars:oldPattern226.length}]};
+  await check('delegated task selects bounded legacy source fixture',()=>local226.localFunctionalTarget226(oldIx226,task226)?.ids[0]===oldIx226.items[0].id);
+  // Trusted main function only, with pure size helper and synthetic data; never execute incoming patch input.
+  const history227={size:x=>JSON.stringify(x??null).length};vm.createContext(history227);vm.runInContext(extract('Context211','history'),history227,{timeout:5000});
+  const runHistory227=(rows,limit=1000,work=null)=>history227.history(rows,'',limit,work);
+  const eq227=(x,y)=>JSON.stringify(x)===JSON.stringify(y);
+  await check('history preserves identical text across distinct roles',()=>eq227(runHistory227([{role:'user',text:'Gleich'},{role:'assistant',text:'Gleich'}]),[{role:'user',text:'Gleich'},{role:'assistant',text:'Gleich'}]));
+  await check('history still deduplicates same-role messages',()=>eq227(runHistory227([{role:'user',text:'Gleich'},{role:'user',text:'Gleich'}]),[{role:'user',text:'Gleich'}]));
+  await check('history preserves order and accepts t alias',()=>eq227(runHistory227([{role:'user',t:'A'},{role:'assistant',t:'B'},{role:'user',t:'C'}]),[{role:'user',text:'A'},{role:'assistant',text:'B'},{role:'user',text:'C'}]));
+  await check('history filters blank and fixed work content',()=>eq227(runHistory227([{role:'user',text:''},{role:'user',text:'fixed A'},{role:'assistant',text:'B'}],1000,{parts:['fixed A']}),[{role:'assistant',text:'B'}]));
+  await check('history rejects non-array and preserves separator distinction',()=>eq227(runHistory227(null),[])&&eq227(runHistory227([{role:'a:b',text:'c'},{role:'a',text:'b:c'}]),[{role:'a:b',text:'c'},{role:'a',text:'b:c'}]));
+  await check('history stays inside budget',()=>JSON.stringify(runHistory227([{role:'user',text:'x'.repeat(2000)},{role:'assistant',text:'y'.repeat(2000)}],400)).length<=400);
+  await check('local target is not inferred for unrelated, read-only or protected source',()=>local226.localFunctionalTarget226(actualIx226,'Erstelle einen Song')===null&&local226.localFunctionalTarget226(actualIx226,task226+' Nur analysieren.')===null&&local226.localFunctionalTarget226({...oldIx226,items:[{...oldIx226.items[0],editable:false}]},task226)===null);
   await check('selection budget is bounded by ready models and twelve requests',()=>local226.selectionAttemptLimit226(6,10,0)===10&&local226.selectionAttemptLimit226(6,30,3)===12&&local226.selectionAttemptLimit226(6,1,7)===8);
   verify.need(rows.every(x=>x.ok),'Chat dispatch tests failed');report.state='passed';
  }catch(e){report.error=String(e.message||e).slice(0,500);process.exitCode=1;}
