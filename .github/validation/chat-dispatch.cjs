@@ -51,6 +51,9 @@ const rows=[],report={schema:'fidorla-chat-dispatch-tests-1',scope:'Actual extra
   vm.createContext(e);vm.runInContext(extract('GitHub196','stagedEvidence'),e,{timeout:5000});
   await check('actual evidence function validates parent, tree, file, branch',async()=>{reads=0;const r=await e.stagedEvidence(p);return r.state==='candidate-verified'&&r.commit===commit&&r.mainStillAtBase===true&&reads===2;});
   for(const kind of ['parent','file','other','race'])await check('evidence rejects '+kind,async()=>{tamper=kind;reads=0;return rejected(()=>e.stagedEvidence(p));});
+  const timing={};vm.createContext(timing);vm.runInContext(extract('Router','patchAttemptMs224'),timing,{timeout:5000});
+  await check('patch budget allows six bounded slow attempts',()=>{let remaining=420000;for(let slots=6;slots>=1;slots--){const ms=timing.patchAttemptMs224(remaining,slots);if(ms<10000||ms>90000||ms>=remaining)return false;remaining-=ms+500;}return remaining>=0;});
+  await check('patch budget handles scarce remaining time and single model',()=>timing.patchAttemptMs224(14999,1)===0&&timing.patchAttemptMs224(200000,1)===90000&&timing.patchAttemptMs224(180000,6)===29166&&timing.patchAttemptMs224(25000,1)===20000);
   verify.need(rows.every(x=>x.ok),'Chat dispatch tests failed');report.state='passed';
  }catch(e){report.error=String(e.message||e).slice(0,500);process.exitCode=1;}
  finally{fs.writeFileSync('chat-dispatch-report.json',JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify(report,null,2));}
