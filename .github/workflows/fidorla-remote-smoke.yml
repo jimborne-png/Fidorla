@@ -1,0 +1,43 @@
+name: Fidorla fixed remote staging smoke
+on:
+  push:
+    branches: [main]
+    paths: ['.github/validation/remote-smoke-request.json']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.event.head_commit.message == 'Authorize one fixed Fidorla remote staging smoke test' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: node .github/validation/verify.cjs
+      - run: node .github/validation/stage.cjs --self-test
+      - run: node .github/validation/rehearse.cjs
+  remote:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Fixed candidate only
+        env:
+          FIDORLA_STAGE_TOKEN: ${{ github.token }}
+        run: node .github/validation/remote-smoke.cjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: remote-smoke-report-${{ github.run_id }}
+          path: remote-smoke-report.json
+          if-no-files-found: error
+          retention-days: 30
