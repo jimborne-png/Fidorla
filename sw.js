@@ -1,15 +1,21 @@
 'use strict';
 
-const CACHE = 'fidorla-v2.3.105';
+const CACHE = 'fidorla-v2.3.195';
 const SHELL = new URL('index.html', self.registration.scope).href;
 const ROOT = new URL('./', self.registration.scope).href;
+const BACKGROUND = new URL('fidorla-background.webp', self.registration.scope).href;
 
 self.addEventListener('install', event => event.waitUntil((async () => {
     const r = await fetch(SHELL, {cache: 'reload'});
     if (!r.ok || !(r.headers.get('content-type') || '').includes('text/html'))
         throw Error('HTML nicht verfügbar');
 
-    await (await caches.open(CACHE)).put(SHELL, r);
+    const image = await fetch(BACKGROUND, {cache: 'reload'});
+    if (!image.ok || !(image.headers.get('content-type') || '').includes('image/webp'))
+        throw Error('Hintergrundbild nicht verfügbar');
+    const cache = await caches.open(CACHE);
+    await cache.put(SHELL, r);
+    await cache.put(BACKGROUND, image);
     await self.skipWaiting();
 })()));
 
@@ -24,6 +30,19 @@ self.addEventListener('activate', event => event.waitUntil((async () => {
 self.addEventListener('fetch', event => {
     const req = event.request;
     const u = new URL(req.url);
+
+    if (req.method === 'GET' && u.href === BACKGROUND) {
+        event.respondWith((async () => {
+            const cache = await caches.open(CACHE);
+            const previous = await cache.match(BACKGROUND);
+            if (previous) return previous;
+            const response = await fetch(req);
+            if (response.ok && (response.headers.get('content-type') || '').includes('image/webp'))
+                await cache.put(BACKGROUND, response.clone());
+            return response;
+        })());
+        return;
+    }
 
     if (req.method !== 'GET' ||
         u.origin !== self.location.origin ||
