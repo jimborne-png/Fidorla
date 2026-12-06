@@ -14,6 +14,12 @@ const rows=[],report={schema:'fidorla-chat-dispatch-tests-1',scope:'Actual extra
   const sandbox={TextEncoder,AbortController,setTimeout,clearTimeout,sha256Text:async s=>hash(s),Local65:{offline:()=>offline},fetch:async(url,opts)=>{calls.push({url,opts});if(response instanceof Error)throw response;return response;}};
   vm.createContext(sandbox);vm.runInContext(extract('Source234','dispatchTransport200'),sandbox,{timeout:5000});
   const fn=sandbox.dispatchTransport200;
+
+  vm.runInContext(extract('Source234','command'),sandbox,{timeout:5000});
+  const uuid='00000000-0000-0000-0000-000000000001';
+  const cmd=sandbox.command('GitHub-Patch auslösen: '+uuid),proof=sandbox.command('GitHub-Patch nachweisen: '+uuid),manual=sandbox.command('GitHub-Patch bereitstellen: '+uuid);
+  rows.push({name:'Chat routes direct dispatch, proof and unchanged manual fallback',ok:cmd?.mode==='github-dispatch'&&cmd.id===uuid&&proof?.mode==='github-proof'&&proof.id===uuid&&manual?.mode==='github-stage'&&manual.id===uuid});
+
   async function check(name,work){let ok=false,error;try{ok=!!(await work());}catch(e){error=String(e.message).slice(0,100);}rows.push({name,ok,...(error?{error}:{})});}
   const rejected=async(f)=>{try{await f();return false;}catch{return true;}};
   await check('200 yields actual run ID; fixed endpoint and inputs',async()=>{calls.length=0;response={status:200,json:async()=>({workflow_run_id:42,html_url:'https://invalid.example/'})};const r=await fn(p,token);const c=calls[0],b=JSON.parse(c.opts.body);return r.state==='accepted'&&r.runId===42&&calls.length===1&&c.url==='https://api.github.com/repos/jimborne-png/Fidorla/actions/workflows/fidorla-stage.yml/dispatches'&&c.opts.redirect==='error'&&c.opts.credentials==='omit'&&c.opts.headers.Authorization==='Bearer '+token&&b.ref==='main'&&b.inputs.confirm_stage===true&&b.inputs.create_draft_pr===false&&b.inputs.patch_json===JSON.stringify(p)&&!JSON.stringify(r).includes(token);});
@@ -24,6 +30,14 @@ const rows=[],report={schema:'fidorla-chat-dispatch-tests-1',scope:'Actual extra
   await check('wrong target and tampered package rejected',async()=>{calls.length=0;return await rejected(()=>fn({...p,branch:'other'},token))&&await rejected(()=>fn({...p,candidateSha256:'0'.repeat(64)},token))&&calls.length===0;});
   await check('oversize rejected',async()=>{calls.length=0;const x={...p,edits:[{function:'Memory233.splitKnown',offset:0,before:'',after:'a'.repeat(60001)}]};delete x.packageSha256;x.packageSha256=hash(JSON.stringify(x));return await rejected(()=>fn(x,token))&&calls.length===0;});
   await check('offline and pre-aborted rejected',async()=>{calls.length=0;offline=true;const a=await rejected(()=>fn(p,token));offline=false;const c=new AbortController();c.abort();return a&&await rejected(()=>fn(p,token,c.signal))&&calls.length===0;});
+  let approve=false,asked=0,posted=0,headReads=0,stale=false,secret='';const ui={TextEncoder,isSecureContext:true,location:{origin:'https://jimborne-png.github.io',pathname:'/Fidorla/'},Local65:{offline:()=>false},guard:()=>{},clean:s=>s,assertGitHubHead:async()=>{headReads++;if(stale)throw Error('stale');},Modal:{confirm:async()=>approve,ask:async()=>{asked++;return secret;}},dispatchTransport200:async()=>{posted++;return {state:'accepted',runId:42};}};
+  vm.createContext(ui);vm.runInContext(extract('Source234','sendGitHubStage200'),ui,{timeout:5000});
+  const send=()=>ui.sendGitHubStage200(p,{}, {id:uuid},'project');
+  await check('user denial never asks for secret or dispatches',async()=>{const r=await send();return /nicht freigegeben/.test(r)&&asked===0&&posted===0;});
+  await check('cancelled secret dialog does not dispatch',async()=>{approve=true;const r=await send();return /abgebrochen/.test(r)&&asked===1&&posted===0;});
+  await check('approved request with fresh head dispatches once',async()=>{secret=token;headReads=0;const r=await send();return /Workflow-Auftrag angenommen/.test(r)&&/noch nicht bestätigt/.test(r)&&posted===1&&headReads===2&&!r.includes(token);});
+  await check('foreign origin and stale head cannot dispatch',async()=>{ui.location.origin='https://invalid.example';const a=await rejected(send);ui.location.origin='https://jimborne-png.github.io';stale=true;const b=await rejected(send);return a&&b&&posted===1;});
+
   const commit='1'.repeat(40),tree='2'.repeat(40),blob='3'.repeat(40),branch='fidorla/patch-'+p.packageSha256,ref='refs/heads/'+branch;
   let tamper='',reads=0;const baseEntry={path:'index.html',mode:'100644',type:'blob',sha:p.baseBlob},other={path:'sw.js',mode:'100644',type:'blob',sha:'4'.repeat(40)};
   const e={repository:p.repository,branch:'main',gate:()=>{},sha:x=>{if(!/^[a-f0-9]{40}$/.test(x))throw Error('sha');return x;},latest:async()=>({commit:p.baseCommit}),verifiedFile:async()=>({tree,blob,sha256:tamper==='file'?'0'.repeat(64):p.candidateSha256}),json:async url=>{
