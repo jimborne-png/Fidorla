@@ -8437,7 +8437,7 @@ const OpenWork305=(()=>{
   const donorReportId=donor&&await hash(JSON.stringify(donor.data))===donor.resultHash?donor.data.id:null;
   const historicalDraft=found.observations?.find(x=>x.origin==='local-revision-proposal'&&x.status==='returned'&&x.dataIncluded),prior=found.observations?.find(x=>x.origin==='local-history'&&x.status==='returned'&&x.dataIncluded);
   const closeouts=[found,...rows.filter(x=>x?.id===x?.value?.id&&x.value.project===p&&x.value.revisionOriginalRecord===found.id&&x.value.revisionCloseoutOnly).map(x=>x.value)].sort((a,b)=>b.time-a.time);
-  let reflection=null;for(const entry of closeouts){const ro=entry.observations?.find(x=>x.origin==='local-revision-review'&&x.status==='returned'&&x.dataIncluded&&x.data?.measurementProof===c.measurement.proofHash&&x.data?.measurementEvidence===o.evidenceId);if(ro&&await hash(JSON.stringify(ro.data))===ro.resultHash&&revisionReviewIssue155(ro.data.review,c)===null){reflection={recordId:entry.id,evidenceId:ro.evidenceId,review:ro.data.review,scope:'Historischer Modellkommentar; fachliche Richtigkeit nicht unabhängig bestätigt.'};break;}}
+  let reflection=null;for(const entry of closeouts){const ro=entry.observations?.find(x=>x.origin==='local-revision-review'&&x.status==='returned'&&x.dataIncluded&&x.data?.measurementProof===c.measurement.proofHash&&x.data?.measurementEvidence===o.evidenceId);if(ro&&await hash(JSON.stringify(ro.data))===ro.resultHash&&revisionReviewIssue155(ro.data.review,c,ro.data.reviewContract==='group-claims-174')===null){reflection={recordId:entry.id,evidenceId:ro.evidenceId,review:ro.data.review,scope:'Historischer Modellkommentar; fachliche Richtigkeit nicht unabhängig bestätigt.'};break;}}
   const historySummary=prior&&await hash(JSON.stringify(prior.data))===prior.resultHash?{sourceRecord:prior.data.sourceRecord,rule:prior.data.rule,stats:prior.data.measurement?.stats,scope:'Aus der hashgebundenen damaligen Rücklesung; keine neue Messung.'}:null;
   const proposalSummary=historicalDraft&&await hash(JSON.stringify(historicalDraft.data))===historicalDraft.resultHash?{evidenceId:historicalDraft.evidenceId,falsifier:historicalDraft.data.falsifier,explanation:historicalDraft.data.explanation,alternative:historicalDraft.data.alternative}:null;
   const data={donorReportId,reflection,historySummary,proposalSummary,sourceRecord:found.id,sourceVersion:found.htmlVersion,sourceState:found.state,originalEvidence:o.evidenceId,originalReturnHash:o.resultHash,rule:c.rule,reason:decision.reason,sourceEvidence:c.sourceEvidence,toolId:c.toolId,method:c.method,donorToolId:c.donorToolId,measurement:c.measurement,receiver:{id:c.receiver.id,proofHash:c.receiver.proofHash,rows:c.receiver.rows},scope:'Lokale Rücklesung unveränderter Originalnachweise mit Hashbindung und erneut berechneter Vergleichsstatistik; keine neue Ausführung und keine unabhängige Bestätigung historischer Ursachen.'};
@@ -8578,23 +8578,31 @@ const OpenWork305=(()=>{
  if(/\d+\s*(?:\/|von)\s*\d+/iu.test(v.assessment||''))return 'REVISION_REVIEW_DUPLICATE_SCORES';
  return null;
 }
+ function revisionHistoricalView174(v){
+ // The historical readback summary omits the top-level comparison state, but contains the bound source and proof identifiers.
+ if(v?.state==='comparable')return v;
+ return v&&typeof v.sourceRecord==='string'&&typeof v.originalReturnHash==='string'&&typeof v.measurement?.proofHash==='string'&&typeof v.receiver?.proofHash==='string'?{...v,state:'comparable'}:v;
+}
  function revisionReflectionExamples174(v,historical,current,required=false){
  if(!own(v||{},'examples'))return required?'REVISION_REFLECTION_EXAMPLES':null;
- const ex=v.examples;
- if(!keys(ex,['sharedError','regression','noGainGroup']))return 'REVISION_REFLECTION_EXAMPLES';
+ const ex=v.examples,names=['realReceiverDecisions','maskedSpecification','syntheticDecisions'];
+ if(!keys(ex,['sharedError','regression','noGainGroup'])||!['sharedError','regression','noGainGroup'].every(k=>own(ex,k)))return 'REVISION_REFLECTION_EXAMPLES';
+ const sources={historical:revisionHistoricalView174(historical),current};
+ const breakdowns=Object.fromEntries(Object.entries(sources).map(([k,x])=>[k,revisionDecisionBreakdown173(x)]));
+ if(!breakdowns.historical||!breakdowns.current)return 'REVISION_REFLECTION_CASE_BINDING';
+ const valid=d=>!!d&&['A1','A2','B','expected'].every(k=>['belegt','offen','widerlegt'].includes(d[k]));
  const checks=[['sharedError',d=>['A1','A2','B'].every(k=>d[k]!==d.expected)],['regression',d=>d.B!==d.expected&&(d.A1===d.expected||d.A2===d.expected)]];
  for(const [name,check] of checks){
-  const x=ex[name];
+  const x=ex[name],matches=Object.values(sources).some(src=>src.measurement.differences.some(d=>valid(d)&&check(d)));
+  if(x===null){if(matches)return 'REVISION_REFLECTION_CASE_BINDING';continue;}
   if(!keys(x,['comparison','caseId'])||!['historical','current'].includes(x.comparison)||typeof x.caseId!=='string')return 'REVISION_REFLECTION_CASE_BINDING';
-  const src=x.comparison==='historical'?historical:current,ds=src?.measurement?.differences;
-  const d=Array.isArray(ds)?ds.find(y=>y.id===x.caseId):null;
-  if(!d||!['A1','A2','B','expected'].every(k=>['belegt','offen','widerlegt'].includes(d[k]))||!check(d))return 'REVISION_REFLECTION_CASE_BINDING';
+  const d=sources[x.comparison].measurement.differences.find(y=>y.id===x.caseId);
+  if(!valid(d)||!check(d))return 'REVISION_REFLECTION_CASE_BINDING';
  }
  const g=ex.noGainGroup;
- if(!keys(g,['comparison','group'])||!['historical','current'].includes(g.comparison)||!['realReceiverDecisions','maskedSpecification','syntheticDecisions'].includes(g.group))return 'REVISION_REFLECTION_GROUP';
- const b=revisionDecisionBreakdown173(g.comparison==='historical'?historical:current)?.[g.group];
- if(!b||b.improvedAgainstBoth!==0)return 'REVISION_REFLECTION_GROUP';
- return null;
+ if(g===null)return Object.values(breakdowns).some(b=>names.some(n=>b[n].improvedAgainstBoth===0))?'REVISION_REFLECTION_GROUP':null;
+ if(!keys(g,['comparison','group'])||!['historical','current'].includes(g.comparison)||!names.includes(g.group))return 'REVISION_REFLECTION_GROUP';
+ return breakdowns[g.comparison][g.group].improvedAgainstBoth===0?null:'REVISION_REFLECTION_GROUP';
 }
  function revisionReviewIssue155(v,c,requireClaims174=false){
   const structured=c?.measurement?.suiteVersion==='model-candidate-receiver-157';
@@ -8610,7 +8618,7 @@ const OpenWork305=(()=>{
   return obs.find(o=>o.origin==='local-comparison'&&o.status==='returned'&&o.dataIncluded&&o.evidenceId&&o.data?.measurement?.proofHash===c.measurement.proofHash&&Standard223.equal(o.data,c))||null;
  }
  function revisionReviewEvidence155(obs,c){
-  return obs.find(o=>o.origin==='local-revision-review'&&o.status==='returned'&&o.dataIncluded&&o.evidenceId&&o.data?.measurementProof===c?.measurement?.proofHash&&revisionReviewIssue155(o.data.review,c)===null)||null;
+  return obs.find(o=>o.origin==='local-revision-review'&&o.status==='returned'&&o.dataIncluded&&o.evidenceId&&o.data?.measurementProof===c?.measurement?.proofHash&&revisionReviewIssue155(o.data.review,c,o.data.reviewContract==='group-claims-174')===null)||null;
  }
  async function revisionRecovery155(rows,p,requestHash,input,pol,hash,same){
   const attempts=rows.filter(x=>x?.id===x?.value?.id&&typeof x.id==='string'&&x.id.startsWith('open-work305:'+p+':')&&x.value.project===p&&x.value.requestHash===requestHash).map(x=>x.value).sort((a,b)=>b.time-a.time);
@@ -9207,10 +9215,10 @@ const OpenWork305=(()=>{
    const old=rec.observations.find(o=>o.origin==='local-history'&&o.status==='returned'&&o.dataIncluded),draft=rec.observations.find(o=>o.origin==='local-revision-proposal'&&o.status==='returned'&&o.dataIncluded);
    if(!old||!draft||!measurement||!review)throw Error('REVISION_REFLECTION_SOURCE_MISSING');
    if(revisionReflectionEvidence168(rec.observations,measurement,review))return;
-   const packet=JSON.stringify({requirements:rec.plan.requirements.filter(r=>['distinction','evidence-limits'].includes(revisionRequirementKind168(r.quote))),historicalFacts:revisionFacts154(old.data),newFacts:revisionFacts154(c),proposal:{explanation:draft.data.explanation,alternative:draft.data.alternative,principle:draft.data.principle,causalStatus:draft.data.causalStatus},review:review.data.review,criterion:revisionCriterion157(c),decisionBreakdown:revisionDecisionBreakdown173(c),historicalBreakdown:revisionDecisionBreakdown173(old.data)});
+   const packet=JSON.stringify({requirements:rec.plan.requirements.filter(r=>['distinction','evidence-limits'].includes(revisionRequirementKind168(r.quote))),historicalFacts:revisionFacts154(old.data),newFacts:revisionFacts154(c),proposal:{explanation:draft.data.explanation,alternative:draft.data.alternative,principle:draft.data.principle,causalStatus:draft.data.causalStatus},review:review.data.review,criterion:revisionCriterion157(c),decisionBreakdown:revisionDecisionBreakdown173(c),historicalBreakdown:revisionDecisionBreakdown173(revisionHistoricalView174(old.data))});
    if(!safeJSON(JSON.parse(packet),36000))throw Error('REVISION_REFLECTION_SOURCE_LIMIT');
-   const structured174=!!revisionDecisionBreakdown173(c)&&!!revisionDecisionBreakdown173(old.data);
-   const prompt='Beantworte die beiden verbleibenden Reflexionsaspekte selbst anhand der übergebenen Originalbefunde. Unterscheide gemeinsame Fehler (alle drei Arme falsch im selben Vergleich), Regression (B falsch und mindestens eine Kontrolle im selben Vergleich richtig) und fehlenden Zusatznutzen (keine gegenüber beiden Kontrollen verbesserte Einzelentscheidung im betrachteten Bereich). Verwechsle eine Regression nicht mit einem zeitlichen Vergleich verschiedener Stichproben; gleichlautende Fall-IDs können unterschiedliche Eingaben bezeichnen. Beurteile in evidenceLimits, welche Erklärungen nur Hypothesen sind, was die Messung tatsächlich prüfte und was sie nicht kausal klären kann. Die Nichterfüllung eines begrenzten Erfolgskriteriums ist keine allgemeine Widerlegung einer Regel. Keine neue Messung, keine neue Regelaktivierung, keine erfundenen Quellen. '+(structured174?'Genau drei JSON-Felder: distinction, evidenceLimits, examples. examples enthält exakt sharedError und regression (jeweils Objekt mit comparison: historical oder current, und caseId: exakte Fall-ID dieses Vergleichs) sowie noGainGroup (Objekt mit comparison: historical oder current, und group: realReceiverDecisions, maskedSpecification oder syntheticDecisions). Wähle selbst passende konkrete Beispiele aus den übergebenen Entscheidungen. REVISION_REFLECTION_CASE_BINDING: prüfe die drei Armantworten gegen expected im ausgewählten Vergleich. REVISION_REFLECTION_GROUP: wähle eine Gruppe ohne gegenüber beiden Kontrollen verbesserte Entscheidung. REVISION_REFLECTION_EXAMPLES: genau diese drei Beispielobjekte. ':'Genau zwei JSON-Felder: distinction und evidenceLimits. ')+'Die beiden Textfelder sind nichtleer und maximal 1400 Zeichen. REVISION_REFLECTION_FIELDS: exakt die für diesen Vergleich verlangten Felder.';
+   const structured174=!!revisionDecisionBreakdown173(c)&&!!revisionDecisionBreakdown173(revisionHistoricalView174(old.data));
+   const prompt='Beantworte die beiden verbleibenden Reflexionsaspekte selbst anhand der übergebenen Originalbefunde. Unterscheide gemeinsame Fehler (alle drei Arme falsch im selben Vergleich), Regression (B falsch und mindestens eine Kontrolle im selben Vergleich richtig) und fehlenden Zusatznutzen (keine gegenüber beiden Kontrollen verbesserte Einzelentscheidung im betrachteten Bereich). Verwechsle eine Regression nicht mit einem zeitlichen Vergleich verschiedener Stichproben; gleichlautende Fall-IDs können unterschiedliche Eingaben bezeichnen. Beurteile in evidenceLimits, welche Erklärungen nur Hypothesen sind, was die Messung tatsächlich prüfte und was sie nicht kausal klären kann. Die Nichterfüllung eines begrenzten Erfolgskriteriums ist keine allgemeine Widerlegung einer Regel. Keine neue Messung, keine neue Regelaktivierung, keine erfundenen Quellen. '+(structured174?'Genau drei JSON-Felder: distinction, evidenceLimits, examples. examples enthält exakt sharedError und regression (jeweils Objekt mit comparison: historical oder current, und caseId: exakte Fall-ID dieses Vergleichs) sowie noGainGroup (Objekt mit comparison: historical oder current, und group: realReceiverDecisions, maskedSpecification oder syntheticDecisions). Wähle selbst passende konkrete Beispiele aus den übergebenen Entscheidungen. Falls in BEIDEN Vergleichen kein Beispiel für eine Kategorie existiert, setze ausschließlich diese Kategorie auf null (nicht erfinden). REVISION_REFLECTION_CASE_BINDING: prüfe die drei Armantworten gegen expected im ausgewählten Vergleich. REVISION_REFLECTION_GROUP: wähle eine Gruppe ohne gegenüber beiden Kontrollen verbesserte Entscheidung. REVISION_REFLECTION_EXAMPLES: genau diese drei Beispielobjekte. ':'Genau zwei JSON-Felder: distinction und evidenceLimits. ')+'Die beiden Textfelder sind nichtleer und maximal 1400 Zeichen. REVISION_REFLECTION_FIELDS: exakt die für diesen Vergleich verlangten Felder.';
    let issue=null;const validate=v=>{issue=revisionReflectionIssue168(v,old.data,c,structured174);return !issue;};
    const raw=await ask(prompt,packet,2400,{signal,json:true,dialogue:true,maxPosts:4,auditBounded:true,retryValidationAcrossModels:true,validate,validationReason:()=>issue||'REVISION_REFLECTION_FIELDS'});guard();const v=JSON.parse(raw);if(!validate(v))throw Error(issue);
    const rid=uid(),data={historyEvidence:old.evidenceId,proposalEvidence:draft.evidenceId,measurementEvidence:measurement.evidenceId,reviewEvidence:review.evidenceId,reflection:v,...(structured174?{reflectionContract:'case-claims-174'}:{}),model:clean(source()).slice(0,200),scope:'Gesonderte Modellreflexion zu Originaldaten und bereits ausgeführter Messung. Keine neue Werkzeugausführung oder unabhängige fachliche Validierung.'};
