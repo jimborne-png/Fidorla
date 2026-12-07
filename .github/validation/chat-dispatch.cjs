@@ -21,6 +21,14 @@ const rows=[],report={schema:'fidorla-chat-dispatch-tests-1',scope:'Actual extra
   rows.push({name:'Chat routes direct dispatch, proof and unchanged manual fallback',ok:cmd?.mode==='github-dispatch'&&cmd.id===uuid&&proof?.mode==='github-proof'&&proof.id===uuid&&manual?.mode==='github-stage'&&manual.id===uuid});
 
   async function check(name,work){let ok=false,error;try{ok=!!(await work());}catch(e){error=String(e.message).slice(0,100);}rows.push({name,ok,...(error?{error}:{})});}
+  const guardNode265=ast.body.filter(n=>n.type==='FunctionDeclaration'&&n.id.name==='assertProjectActive265');
+  verify.need(guardNode265.length===1,'Shared project guard missing or ambiguous');
+  const guardSource265=s.main.code.slice(guardNode265[0].start,guardNode265[0].end);
+  let project265='p',reads265=0;const guardEnv265={FidorlaProjects:{id:()=>{reads265++;return project265;}}};vm.createContext(guardEnv265);vm.runInContext(guardSource265,guardEnv265,{timeout:5000});
+  await check('Shared project guard accepts same project with optional signal',()=>{reads265=0;guardEnv265.assertProjectActive265(null,'p');guardEnv265.assertProjectActive265(new AbortController().signal,'p');return reads265===2;});
+  await check('Shared project guard rejects a changed project with both historical messages',()=>{project265='other';try{guardEnv265.assertProjectActive265(null,'p');return false;}catch(e){if(e.message!=='Projekt gewechselt.')return false;}try{guardEnv265.assertProjectActive265(null,'p','Projekt gewechselt');return false;}catch(e){return e.message==='Projekt gewechselt';}finally{project265='p';}});
+  await check('Shared project guard propagates exact cancellation before reading project',()=>{const c=new AbortController(),reason=Error('fixture cancellation');c.abort(reason);reads265=0;try{guardEnv265.assertProjectActive265(c.signal,'p');return false;}catch(e){return e===reason&&reads265===0;}});
+  await check('Shared project guard rechecks project on every invocation',()=>{const f=()=>guardEnv265.assertProjectActive265(null,'p');f();project265='other';try{f();return false;}catch(e){return e.message==='Projekt gewechselt.';}finally{project265='p';}});
   const capNode=ast.body.filter(x=>x.type==='VariableDeclaration').find(x=>x.declarations.some(d=>d.id.name==='ActionFirst238'));
   verify.need(!!capNode,'Action-first declaration missing');
   const capEnv={};vm.createContext(capEnv);
@@ -124,7 +132,7 @@ const rows=[],report={schema:'fidorla-chat-dispatch-tests-1',scope:'Actual extra
   await check('Assessment length recovery is bounded and keeps original task',()=>{const a=extract('Router','ask');return a.includes('!outputRetry&&/Antwortlimit erreicht/i')&&a.includes('posts>=maxPosts&&maxPosts<6')&&a.includes('outputBudgets.set(id,lengthRetry253);tried.delete(model);attempted.delete(id)');});
   // Execute the real existing restricted data interpreter and new reference checks.
   const local254={sha256Text:async x=>hash(x),parseHtmlDocument:()=>{throw Error('No DOM in reference test');},performance:require('node:perf_hooks').performance,Vault:{redact:x=>x},isNonSensitiveWorkText:()=>true};
-  vm.createContext(local254);
+  vm.createContext(local254);vm.runInContext(guardSource265,local254,{timeout:5000});
   function node254(name){const nodes=[];function visit(n){if(!n||typeof n!=='object')return;if(n.type==='VariableDeclarator'&&n.id?.name===name)nodes.push(n);for(const v of Object.values(n)){if(Array.isArray(v))v.forEach(visit);else if(v&&typeof v==='object')visit(v);}}visit(ast);verify.need(nodes.length===1&&!!nodes[0].init,'Missing or ambiguous root '+name);return nodes[0].init;}
   function loadRoot254(name){const n=node254(name);vm.runInContext('const '+name+'='+s.main.code.slice(n.start,n.end)+';this.'+name+'='+name+';',local254,{timeout:5000});}
   loadRoot254('Evolution62');loadRoot254('LocalReference254');loadRoot254('EvidenceCycle300');
