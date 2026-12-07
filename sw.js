@@ -34,10 +34,18 @@ self.addEventListener('fetch', event => {
     const req = event.request;
     const u = new URL(req.url);
 
-    if (req.method === 'GET' && (u.href === LANGUAGE_WORKER || (u.href.startsWith(LANGUAGE_CDN) && /\.(?:js|mjs|wasm)$/.test(u.pathname) && !u.search))) {
+    if (req.method === 'GET' && (u.href === LANGUAGE_WORKER || ((u.href.startsWith(LANGUAGE_CDN) || /^https:\/\/cdn\.jsdelivr\.net\/npm\/onnxruntime-web@[0-9][0-9A-Za-z.+-]*\/dist\/ort-wasm-simd-threaded\.(?:mjs|wasm)$/.test(u.href)) && /\.(?:js|mjs|wasm)$/.test(u.pathname) && !u.search))) {
         event.respondWith((async () => {
             const cache = await caches.open(LANGUAGE_CACHE);
             const previous = await cache.match(req);
+            if (u.href === LANGUAGE_WORKER) {
+                try {
+                    const fresh = await fetch(req, {cache: 'reload'});
+                    if (fresh.ok && fresh.type !== 'opaque') { await cache.put(req, fresh.clone()).catch(()=>{}); return fresh; }
+                    if (previous) return previous;
+                    return fresh;
+                } catch (e) { if (previous) return previous; throw e; }
+            }
             if (previous) return previous;
             const response = await fetch(req);
             if (response.ok && response.type !== 'opaque') await cache.put(req, response.clone()).catch(()=>{});
