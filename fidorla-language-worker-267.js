@@ -27,7 +27,7 @@ self.onmessage=async e=>{
     env.allowRemoteModels=false;
    }
    phase='Testgenerierung';const probe=await generate([{role:'user',content:'Antworte mit einem kurzen Gruß.'}],16);result({ready:true,probe});
-  }else if(action==='generate'&&generator&&Array.isArray(messages)&&messages.length===1&&messages[0]?.role==='user'&&typeof messages[0].content==='string'&&messages[0].content.length<=8000){
+  }else if(action==='generate'&&generator&&Array.isArray(messages)&&messages.length>=1&&messages.length<=7&&messages.length%2===1&&messages.every((m,i)=>m?.role===(i%2?'assistant':'user')&&typeof m.content==='string'&&m.content.trim()&&m.content.length<=8000)&&messages.reduce((n,m)=>n+m.content.length,0)<=12000){
    phase='Generierung';result({text:await generate(messages,112)});
   }else throw Error('INVALID_ACTION');
  }catch(e){const name=String(e?.name||'Error').replace(/[^a-zA-Z0-9]/g,'').slice(0,30);const detail=action==='load'?String(e?.message||e||'').replace(/https?:\/\/[^\s"'<>]+/g,u=>u.split(/[?#]/)[0].split('/').pop()).replace(/[\r\n\t]+/g,' ').slice(0,105):'Lokale Textgenerierung fehlgeschlagen';self.postMessage({id,type:'error',error:phase+' ('+name+'): '+detail+(lastFile?' · Datei '+lastFile:'')});}
