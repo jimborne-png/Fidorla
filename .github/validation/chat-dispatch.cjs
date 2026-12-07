@@ -83,7 +83,7 @@ const rows=[],report={schema:'fidorla-chat-dispatch-tests-1',scope:'Actual extra
   });
   await check('Open work fallback does not silently truncate oversized or nonrepresentable original',()=>route239.planSections258('x'.repeat(12001))===null&&route239.planSections258('abc')===null);
   await check('Open work uses dedicated structured route and excludes specialist tool-only text models',()=>{const r=extract('Router','ask'),p=extractNested258('CognitiveEngine','profile'),w=extractNested258('OpenWork305','run');return p.includes("opts.openWork258?'structured'")&&p.includes('opts.openWork258||isDev')&&r.includes('opts.chainPlanning||opts.openWork258)||creativeModel264(m)')&&w.includes('openWork258:true')&&w.includes('planSections258(input)');});
-  for(const n of ['localWorkTitle259','localWorkParts259','localWorkPreflight259'])vm.runInContext(extractNested258('OpenWork305',n),route239,{timeout:5000});
+  for(const n of ['localWorkTitle259','localWorkParts259','localWorkFinal261','localWorkPreflight259'])vm.runInContext(extractNested258('OpenWork305',n),route239,{timeout:5000});
   await check('Local work preflight compares actual project-bound versions, preserves repeated lines and hashes',async()=>{
    const q='Vergleiche deinen Song „Example“ und prüfe die Fassung.',base='Example\n\nRock, 72 BPM, 6/8\n\n[Verse]\nLine A\nLine A\nLine B\n[Outro]\nEnd',changed=base.replace('Line B','Line C'),other=base.replace('Line B','Foreign');
    const stored={turns:[{role:'assistant',project:'legacy',t:base},{role:'assistant',project:'other',t:other},{role:'user',project:'legacy',t:base},{role:'assistant',project:'legacy',t:changed}]};
