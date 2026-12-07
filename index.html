@@ -8551,7 +8551,7 @@ const LocalReference254=(()=>{
   return {operation:input.operation,scope:registry?'Modellgewählter Ausdruck, tatsächlich lokal berechnet; fachliche Unabhängigkeit nicht garantiert.':'Feste Referenz: Ganzzahl-Punktmengen bzw. Schnittgraph geschlossener reeller Intervalle; JavaScript-Zahlendarstellung, begrenzte Eingabe.',mapping:'Fall-IDs und Fachbegriff aus dem Originaltext; Ein-/Sollwerte vom Planungsmodell übertragen, Zuordnung fachlich prüfen. Kein Test eines installierten Werkzeugs.',...(registry?{expr:input.expr}:{}),rows,computed:rows.filter(r=>r.status==='computed').length,matches:rows.filter(r=>r.match===true).length,mismatches:rows.filter(r=>r.match===false).length};
  }
  function hasReturn(observations){return observations.some(x=>x.kind==='local_check'&&x.status==='returned'&&x.data?.computed>0||x.kind==='research'&&x.status==='hits'&&x.data?.rows?.length||x.kind!=='local_check'&&x.kind!=='research'&&x.status==='returned');}
- return {plan,grounded,run,intervalUnion,hasReturn};
+ return {plan,grounded,run,intervalUnion,hasReturn,equal};
 })();
 
 /* 2.3.256 – exact-request continuation, no automatic learning-rule promotion. */
