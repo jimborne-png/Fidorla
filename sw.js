@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE = 'fidorla-v2.3.268';
+const CACHE = 'fidorla-v2.3.269';
 const SHELL = new URL('index.html', self.registration.scope).href;
 const ROOT = new URL('./', self.registration.scope).href;
 const BACKGROUND = new URL('fidorla-background.webp', self.registration.scope).href;
@@ -33,12 +33,13 @@ self.addEventListener('activate', event => event.waitUntil((async () => {
 self.addEventListener('fetch', event => {
     const req = event.request;
     const u = new URL(req.url);
+    const languageWorker = u.origin + u.pathname === LANGUAGE_WORKER && (!u.search || u.search === '?v=269');
 
-    if (req.method === 'GET' && (u.href === LANGUAGE_WORKER || ((u.href.startsWith(LANGUAGE_CDN) || /^https:\/\/cdn\.jsdelivr\.net\/npm\/onnxruntime-web@[0-9][0-9A-Za-z.+-]*\/dist\/ort-wasm-simd-threaded\.(?:mjs|wasm)$/.test(u.href)) && /\.(?:js|mjs|wasm)$/.test(u.pathname) && !u.search))) {
+    if (req.method === 'GET' && (languageWorker || ((u.href.startsWith(LANGUAGE_CDN) || /^https:\/\/cdn\.jsdelivr\.net\/npm\/onnxruntime-web@[0-9][0-9A-Za-z.+-]*\/dist\/ort-wasm-simd-threaded\.(?:mjs|wasm)$/.test(u.href)) && /\.(?:js|mjs|wasm)$/.test(u.pathname) && !u.search))) {
         event.respondWith((async () => {
             const cache = await caches.open(LANGUAGE_CACHE);
             const previous = await cache.match(req);
-            if (u.href === LANGUAGE_WORKER) {
+            if (languageWorker) {
                 try {
                     const fresh = await fetch(req, {cache: 'reload'});
                     if (fresh.ok && fresh.type !== 'opaque') { await cache.put(req, fresh.clone()).catch(()=>{}); return fresh; }
