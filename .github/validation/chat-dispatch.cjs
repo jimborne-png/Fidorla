@@ -97,6 +97,24 @@ const rows=[],report={schema:'fidorla-chat-dispatch-tests-1',scope:'Actual extra
    return one.status==='single-source'&&!one.comparison&&empty.status==='source-unavailable'&&route239.localWorkTitle259(q+' und Song „Other“')===null&&route239.localWorkTitle259(q+' ohne Chatverlauf')===null;
   });
   await check('Local work preflight is ordered before model planning and its result is not a completion gate',()=>{const w=extractNested258('OpenWork305','run'),r=extractNested258('OpenWork305','render');return w.indexOf('await localWorkPreflight259')<w.indexOf('await request(planPrompt149')&&w.includes('if(!modelReady259)throw Error')&&w.includes('resultHash:await hash(JSON.stringify(data))')&&r.includes('Modellunabhängige lokale Teilprüfung')&&!extractNested258('OpenWork305','allGates149').includes('localPreflight259');});
+  const recall260={isNonSensitiveWorkText:()=>true,sha256Text:async x=>hash(x)};vm.createContext(recall260);
+  for(const name of ['Works221','ChatText200','SongRecall279']){const n=node254(name);vm.runInContext('const '+name+'='+s.main.code.slice(n.start,n.end)+';this.'+name+'='+name+';',recall260,{timeout:5000});}
+  await check('Named local recall recognizes original natural request and excludes creative changes',()=>{
+   const r=recall260.SongRecall279,req=r.spec('Gib mir bitte Titel, Style-Prompt und Songtext deiner letzten Fassung von „Ghost of December“ jeweils in einem separaten Copycode aus.');
+   return req?.title==='Ghost of December'&&JSON.stringify(req.fields)==='[0,1,2]'&&req.latest===true&&!r.spec('Überarbeite den Songtext von „Ghost of December“')&&!r.spec('Gib Titel und Songtext von „Ghost of December“ und ändere den Refrain')&&r.spec('Titel, Style-Prompt und Songtext bitte')?.fields.length===3;
+  });
+  await check('Named local recall chooses matching original plain or fenced chat, never unrelated selected work',()=>{
+   const r=recall260.SongRecall279,title='Ghost of December',style='Emo rock, 72 BPM, 6/8, guitar, drums',lyrics='[Verse]\nSilver winter lights are falling\nI hear the distant voices calling\nThe snow is drifting through the night\n[Outro]\nEnd';
+   const old=[title,style,lyrics],newer=[title,style,lyrics.replace('End','Still here')],other=['Different Song',style,lyrics];
+   const q=r.spec('Titel, Style-Prompt und Songtext von „Ghost of December“'),rows=[{id:'core210:work:legacy',value:{selected:'other',versions:[{id:'other',parts:other,time:9}]}}];
+   const chat={turns:[{role:'assistant',project:'legacy',t:old.join('\n\n')},{role:'assistant',project:'other',t:newer.join('\n\n')},{role:'assistant',project:'legacy',t:newer.join('\n\n')},{role:'assistant',project:'legacy',t:other.join('\n\n')}]};
+   const v=r.pick(chat,rows,'legacy',q);return JSON.stringify(v.parts)===JSON.stringify(newer)&&v.source.includes('C3')&&r.pick(chat,rows,'legacy',{...q,title:'Absent'}).error&&r.format(v,q).includes('keine Modellanfrage, keine Werkänderung.');
+  });
+  await check('Named local recall can read matching archived version without any model',()=>{
+   const r=recall260.SongRecall279,title='Ghost of December',style='Emo rock, 72 BPM, 6/8',lyrics='[Verse]\nSilver lights are falling down tonight\nThe lonely stars are burning bright\nI hear a voice across the snow\n[Outro]\nEnd';
+   const q=r.spec('Songtext von „Ghost of December“'),rows=[{id:'core210:work-archive:legacy:a',value:{versions:[{id:'older',time:1,parts:[title,style,lyrics]},{id:'newer',time:2,parts:[title,style,lyrics+' again']}]}}];
+   const v=r.pick({turns:[]},rows,'legacy',q);return v.source.includes('newer')&&v.parts[2].endsWith('again')&&r.pick({turns:[]},rows,'other',q).error;
+  });
   await check('Capability routing budgets actual available alternatives with hard cap',()=>route239.capabilityAttemptLimit239(4,4,6,0)===6&&route239.capabilityAttemptLimit239(4,6,8,1)===9&&route239.capabilityAttemptLimit239(4,6,30,1)===12&&route239.capabilityAttemptLimit239(4,6,0,2)===6);
   await check('Capability first 404 refreshes immediately even at initial limit',()=>route239.capabilityRefresh239(true,404,'gemini',new Set(['gemini']),new Set(),4,4));
   await check('Capability refresh bounded, never used for quota or controlled routes',()=>!route239.capabilityRefresh239(true,404,'gemini',new Set(['gemini']),new Set(['gemini']),1,4)&&!route239.capabilityRefresh239(true,429,'gemini',new Set(['gemini']),new Set(),1,4)&&!route239.capabilityRefresh239(false,404,'gemini',new Set(['gemini']),new Set(),1,4)&&!route239.capabilityRefresh239(true,404,'gemini',new Set(['gemini']),new Set(),12,12));
