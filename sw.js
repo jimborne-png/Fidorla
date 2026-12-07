@@ -1,4 +1,5 @@
 'use strict';
+// Pages deployment retry for release 2.3.272; runtime and cache policy unchanged.
 
 const CACHE = 'fidorla-v2.3.272';
 const SHELL = new URL('index.html', self.registration.scope).href;
