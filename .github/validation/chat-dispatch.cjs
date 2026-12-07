@@ -83,6 +83,20 @@ const rows=[],report={schema:'fidorla-chat-dispatch-tests-1',scope:'Actual extra
   });
   await check('Open work fallback does not silently truncate oversized or nonrepresentable original',()=>route239.planSections258('x'.repeat(12001))===null&&route239.planSections258('abc')===null);
   await check('Open work uses dedicated structured route and excludes specialist tool-only text models',()=>{const r=extract('Router','ask'),p=extractNested258('CognitiveEngine','profile'),w=extractNested258('OpenWork305','run');return p.includes("opts.openWork258?'structured'")&&p.includes('opts.openWork258||isDev')&&r.includes('opts.chainPlanning||opts.openWork258)||creativeModel264(m)')&&w.includes('openWork258:true')&&w.includes('planSections258(input)');});
+  for(const n of ['localWorkTitle259','localWorkParts259','localWorkPreflight259'])vm.runInContext(extractNested258('OpenWork305',n),route239,{timeout:5000});
+  await check('Local work preflight compares actual project-bound versions, preserves repeated lines and hashes',async()=>{
+   const q='Vergleiche deinen Song „Example“ und prüfe die Fassung.',base='Example\n\nRock, 72 BPM, 6/8\n\n[Verse]\nLine A\nLine A\nLine B\n[Outro]\nEnd',changed=base.replace('Line B','Line C'),other=base.replace('Line B','Foreign');
+   const stored={turns:[{role:'assistant',project:'legacy',t:base},{role:'assistant',project:'other',t:other},{role:'user',project:'legacy',t:base},{role:'assistant',project:'legacy',t:changed}]};
+   const v=await route239.localWorkPreflight259(q,'legacy',stored,async x=>hash(x),()=>true,()=>null);
+   return v.status==='compared'&&v.sources[0].id==='C4'&&v.sources[1].id==='C1'&&v.sources[0].sourceHash===hash(changed)&&v.comparison.titleEqual&&v.comparison.styleEqual&&!v.comparison.lyricsEqual&&v.comparison.unchangedNonemptyLines===5&&v.sources[0].measurements.squareBracketsBalanced;
+  });
+  await check('Local work preflight refuses ambiguous title and explicit history prohibition, does not invent second version',async()=>{
+   const q='Prüfe den Song „Example“',body='Example\n\nRock, 72 BPM\n\n[Verse]\nOne\nTwo\nThree\nFour';
+   const one=await route239.localWorkPreflight259(q,'legacy',{turns:[{role:'assistant',t:body}]},async x=>hash(x),()=>true,()=>null);
+   const empty=await route239.localWorkPreflight259(q,'other',{turns:[{role:'assistant',t:body}]},async x=>hash(x),()=>true,()=>null);
+   return one.status==='single-source'&&!one.comparison&&empty.status==='source-unavailable'&&route239.localWorkTitle259(q+' und Song „Other“')===null&&route239.localWorkTitle259(q+' ohne Chatverlauf')===null;
+  });
+  await check('Local work preflight is ordered before model planning and its result is not a completion gate',()=>{const w=extractNested258('OpenWork305','run'),r=extractNested258('OpenWork305','render');return w.indexOf('await localWorkPreflight259')<w.indexOf('await request(planPrompt149')&&w.includes('if(!modelReady259)throw Error')&&w.includes('resultHash:await hash(JSON.stringify(data))')&&r.includes('Modellunabhängige lokale Teilprüfung')&&!extractNested258('OpenWork305','allGates149').includes('localPreflight259');});
   await check('Capability routing budgets actual available alternatives with hard cap',()=>route239.capabilityAttemptLimit239(4,4,6,0)===6&&route239.capabilityAttemptLimit239(4,6,8,1)===9&&route239.capabilityAttemptLimit239(4,6,30,1)===12&&route239.capabilityAttemptLimit239(4,6,0,2)===6);
   await check('Capability first 404 refreshes immediately even at initial limit',()=>route239.capabilityRefresh239(true,404,'gemini',new Set(['gemini']),new Set(),4,4));
   await check('Capability refresh bounded, never used for quota or controlled routes',()=>!route239.capabilityRefresh239(true,404,'gemini',new Set(['gemini']),new Set(['gemini']),1,4)&&!route239.capabilityRefresh239(true,429,'gemini',new Set(['gemini']),new Set(),1,4)&&!route239.capabilityRefresh239(false,404,'gemini',new Set(['gemini']),new Set(),1,4)&&!route239.capabilityRefresh239(true,404,'gemini',new Set(['gemini']),new Set(),12,12));
