@@ -1,9 +1,12 @@
 'use strict';
 
-const CACHE = 'fidorla-v2.3.266';
+const CACHE = 'fidorla-v2.3.267';
 const SHELL = new URL('index.html', self.registration.scope).href;
 const ROOT = new URL('./', self.registration.scope).href;
 const BACKGROUND = new URL('fidorla-background.webp', self.registration.scope).href;
+const LANGUAGE_WORKER = new URL('fidorla-language-worker-267.js', self.registration.scope).href;
+const LANGUAGE_CACHE = 'fidorla-language-runtime-267';
+const LANGUAGE_CDN = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/';
 
 self.addEventListener('install', event => event.waitUntil((async () => {
     const r = await fetch(SHELL, {cache: 'reload'});
@@ -30,6 +33,18 @@ self.addEventListener('activate', event => event.waitUntil((async () => {
 self.addEventListener('fetch', event => {
     const req = event.request;
     const u = new URL(req.url);
+
+    if (req.method === 'GET' && (u.href === LANGUAGE_WORKER || (u.href.startsWith(LANGUAGE_CDN) && /\.(?:js|mjs|wasm)$/.test(u.pathname) && !u.search))) {
+        event.respondWith((async () => {
+            const cache = await caches.open(LANGUAGE_CACHE);
+            const previous = await cache.match(req);
+            if (previous) return previous;
+            const response = await fetch(req);
+            if (response.ok && response.type !== 'opaque') await cache.put(req, response.clone()).catch(()=>{});
+            return response;
+        })());
+        return;
+    }
 
     if (req.method === 'GET' && u.href === BACKGROUND) {
         event.respondWith((async () => {
