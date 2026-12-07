@@ -41,6 +41,13 @@ const rows=[],report={schema:'fidorla-chat-dispatch-tests-1',scope:'Actual extra
   for(const [name,input,want] of capabilityCases)await check('Actual early dispatch: '+name,async()=>{const r=await early(input);return want==='develop'?r?.mode==='develop':r?.mode!=='develop';});
   await check('Early development retains confirmed and attachment/media guards',async()=>{const q=capabilityCases[0][1];return await early(q,true)===null&&await early(q,false,'file')===null&&await early(q,false,null,'file')===null;});
   await check('Early explicit GitHub route retains priority',async()=>{const r=await early('GitHub-Patch: Entwickle eine Fähigkeit.');return r?.mode==='develop'&&r.github===true;});
+  for(const n of ['openCapability236','capabilityPlan236'])vm.runInContext(extract('Source234',n),capEnv,{timeout:5000});
+  capEnv.clean=x=>x;
+  const openCmd=capEnv.command(capabilityCases[0][1]);
+  await check('Open capability uses tool development, not forced core patch',()=>capEnv.openCapability236(openCmd));
+  await check('Explicit core target, read-only and GitHub remain outside open capability route',()=>!capEnv.openCapability236({...openCmd,task:openCmd.task+' Hauptanwendung'})&&!capEnv.openCapability236({...openCmd,task:openCmd.task+' Nur analysieren.'})&&!capEnv.openCapability236({...openCmd,github:true}));
+  const cp={name:'Test',capability:'Messung',reason:'deterministisch',specification:'JSON Eingabe',method:'analyze',tests:[{input:{x:1},expected:1},{input:{x:2},expected:2}]};
+  await check('Capability plan requires two distinct pre-build cases',()=>capEnv.capabilityPlan236(cp)&&!capEnv.capabilityPlan236({...cp,tests:[cp.tests[0],cp.tests[0]]})&&!capEnv.capabilityPlan236({...cp,tests:[cp.tests[0]]}));
   const rejected=async(f)=>{try{await f();return false;}catch{return true;}};
   await check('200 yields actual run ID; fixed endpoint and inputs',async()=>{calls.length=0;response={status:200,json:async()=>({workflow_run_id:42,html_url:'https://invalid.example/'})};const r=await fn(p,token);const c=calls[0],b=JSON.parse(c.opts.body);return r.state==='accepted'&&r.runId===42&&calls.length===1&&c.url==='https://api.github.com/repos/jimborne-png/Fidorla/actions/workflows/fidorla-stage.yml/dispatches'&&c.opts.redirect==='error'&&c.opts.credentials==='omit'&&c.opts.headers.Authorization==='Bearer '+token&&b.ref==='main'&&b.inputs.confirm_stage===true&&b.inputs.create_draft_pr===false&&b.inputs.patch_json===JSON.stringify(p)&&!JSON.stringify(r).includes(token);});
   await check('204 accepted without invented ID',async()=>{response={status:204};const r=await fn(p,token);return r.state==='accepted'&&r.runId===null;});
