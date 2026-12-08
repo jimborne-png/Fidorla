@@ -1,7 +1,7 @@
 'use strict';
-// Release 2.3.277: refresh application shell; language runtime cache unchanged.
+// Release 2.3.278: refresh application shell; language runtime cache unchanged.
 
-const CACHE = 'fidorla-v2.3.277';
+const CACHE = 'fidorla-v2.3.278';
 const SHELL = new URL('index.html', self.registration.scope).href;
 const ROOT = new URL('./', self.registration.scope).href;
 const BACKGROUND = new URL('fidorla-background.webp', self.registration.scope).href;
