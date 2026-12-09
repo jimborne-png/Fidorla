@@ -1,7 +1,7 @@
 'use strict';
-// Release 2.3.313: Fidorla prompt preprocessing and executable HTML5 game studio runtime.
+// Release 2.3.314: Fidorla prompt preprocessing and executable HTML5 game studio runtime.
 
-const CACHE = 'fidorla-v2.3.313';
+const CACHE = 'fidorla-v2.3.314';
 const SHELL = new URL('index.html', self.registration.scope).href;
 const ROOT = new URL('./', self.registration.scope).href;
 const BACKGROUND = new URL('fidorla-background.webp', self.registration.scope).href;
