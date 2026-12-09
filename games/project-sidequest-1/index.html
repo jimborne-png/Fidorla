@@ -13,7 +13,7 @@
 .pill,.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(10px);box-shadow:0 8px 24px #0003}
 .pill{padding:9px 12px;font-weight:700;line-height:1.45}.stats{display:flex;gap:6px;flex-wrap:wrap}.actions{display:flex;gap:6px;pointer-events:auto}
 button{border:1px solid var(--line);border-radius:12px;background:#263a54;color:var(--ink);padding:10px 12px;font:inherit;font-weight:700;touch-action:manipulation}
-button:active{transform:translateY(1px);background:#385579}button:disabled{opacity:.4}
+button:active{transform:translateY(1px);background:#385579}button:disabled{opacity:.4}[hidden]{display:none!important}
 #controls{position:fixed;z-index:3;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:end;padding:0 16px;pointer-events:none}
 .pad,.verbs{display:flex;gap:10px;pointer-events:auto}.ctrl{width:64px;height:64px;border-radius:20px;background:#17283dcc;border:1px solid #ffffff44;font-size:24px;box-shadow:0 5px 18px #0005;user-select:none;-webkit-user-select:none}
 .ctrl.small{font-size:13px;width:62px;height:56px}.ctrl.jump{background:#285c68dd}.ctrl.duck{background:#4b3b64dd}
@@ -80,7 +80,7 @@ function buy(key){const cost=prices[key],lvl=player.upgrades[key];if(lvl>=3){say
 function renderUpgrades(){$('upgradeList').replaceChildren();for(const key of Object.keys(prices)){const lvl=player.upgrades[key],line=document.createElement('div');line.className='upgrade';const info=document.createElement('div');info.innerHTML='<b>'+upgradeInfo[key][0]+' · '+lvl+'/3</b><small>'+upgradeInfo[key][1]+'</small>';const b=document.createElement('button');b.textContent=lvl>=3?'MAX':('◆ '+prices[key]);b.disabled=lvl>=3||player.crystals<prices[key];b.onclick=()=>buy(key);line.append(info,b);$('upgradeList').append(line);}}
 function openUpgrades(){paused=true;renderUpgrades();$('upgradeOverlay').hidden=false;}
 function closeUpgrades(){$('upgradeOverlay').hidden=true;paused=false;last=performance.now();}
-function reset(){player.x=90;player.y=world.ground-player.h;player.vx=player.vy=0;player.hp=maxHp();player.invuln=0;player.coins=player.crystals=player.score=0;player.upgrades={jump:0,speed:0,armor:0,magnet:0,double:0};checkpoint=90;won=false;makeLevel();updateHud();}
+function reset(){$('overlay').querySelector('h1').innerHTML='PROJECT <span class="gold">SIDEQUEST</span>';$('overlay').querySelector('p').textContent='Ein kompakter 2D-Side-Scroller als vollständiger Fidorla-End-to-End-Test. Laufe nach rechts, springe über Fallen, weiche Gegnern aus oder besiege sie durch Draufspringen und sammle Kristalle für Upgrades.';$('start').textContent='Spiel starten';player.x=90;player.y=world.ground-player.h;player.vx=player.vy=0;player.hp=maxHp();player.invuln=0;player.coins=player.crystals=player.score=0;player.upgrades={jump:0,speed:0,armor:0,magnet:0,double:0};checkpoint=90;won=false;makeLevel();updateHud();}
 function respawn(){player.hp--;if(player.hp<=0){active=false;$('overlay').hidden=false;$('start').textContent='Erneut versuchen';say('Game Over — versuche es erneut.');return;}player.x=checkpoint;player.y=world.ground-player.h;player.vx=player.vy=0;player.invuln=1.5;updateHud();say('Checkpoint!');}
 function jump(){if(!active||paused)return;if(player.grounded){player.vy=-(590+player.upgrades.jump*75);player.grounded=false;player.airJump=true;}else if(player.upgrades.double>0&&player.airJump){player.vy=-570;player.airJump=false;}}
 function keySet(k,v){if(k in input)input[k]=v;if(k==='jump'&&v)jump();}
