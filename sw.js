@@ -1,7 +1,7 @@
 'use strict';
-// Release 2.3.307: sequential native studio workflows with verified asset handoff; language runtime cache unchanged.
+// Release 2.3.308: sequential native studio workflows with verified asset handoff; language runtime cache unchanged.
 
-const CACHE = 'fidorla-v2.3.307';
+const CACHE = 'fidorla-v2.3.308';
 const SHELL = new URL('index.html', self.registration.scope).href;
 const ROOT = new URL('./', self.registration.scope).href;
 const BACKGROUND = new URL('fidorla-background.webp', self.registration.scope).href;
