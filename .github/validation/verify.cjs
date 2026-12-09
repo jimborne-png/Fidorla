@@ -121,7 +121,12 @@ try{
  need(typeof sandbox.acorn?.parse==='function','Trusted parser did not initialize');
  const parse=sandbox.acorn.parse;
  report.selfTests=selfTest(parse,hash);
- parseAll(original,parse);parse(sw,{ecmaVersion:'latest',sourceType:'script'});
+ parseAll(original,parse);
+ const studioModules=scripts(original).rows.filter(x=>x.code.includes('const StudioDevelopment79=')&&x.code.includes('const Studios='));
+ need(studioModules.length===1,'Studio development module must be unique');
+ need(studioModules[0].code.includes('function choosePart('),'Chat-first studio section selection missing');
+ need(studioModules[0].code.includes("if(auto&&task.value.trim()){try{await generate()}"),'Chat-first studio request must start generation even without a model-supplied section');
+ parse(sw,{ecmaVersion:'latest',sourceType:'script'});
  const version=original.match(/<title>\s*Fidorla\s+(\d+\.\d+\.\d+)/i)?.[1];
  need(version&&sw.includes("const CACHE = 'fidorla-v"+version+"'"),'HTML/Service Worker version mismatch');
  need(fs.existsSync('fidorla-background.webp'),'Background asset missing');
