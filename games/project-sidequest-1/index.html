@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<title>Project Sidequest — E2E-Spieltest 1</title>
+<style>
+:root{color-scheme:dark;--ink:#eef4ff;--muted:#a9bad1;--panel:#101b2de8;--line:#ffffff22;--gold:#ffd76b;--cyan:#6ee7e0}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#09111e;color:var(--ink);font:14px system-ui,sans-serif;touch-action:none}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;z-index:2;top:max(10px,env(safe-area-inset-top));left:10px;right:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+.pill,.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(10px);box-shadow:0 8px 24px #0003}
+.pill{padding:9px 12px;font-weight:700;line-height:1.45}.stats{display:flex;gap:6px;flex-wrap:wrap}.actions{display:flex;gap:6px;pointer-events:auto}
+button{border:1px solid var(--line);border-radius:12px;background:#263a54;color:var(--ink);padding:10px 12px;font:inherit;font-weight:700;touch-action:manipulation}
+button:active{transform:translateY(1px);background:#385579}button:disabled{opacity:.4}
+#controls{position:fixed;z-index:3;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:end;padding:0 16px;pointer-events:none}
+.pad,.verbs{display:flex;gap:10px;pointer-events:auto}.ctrl{width:64px;height:64px;border-radius:20px;background:#17283dcc;border:1px solid #ffffff44;font-size:24px;box-shadow:0 5px 18px #0005;user-select:none;-webkit-user-select:none}
+.ctrl.small{font-size:13px;width:62px;height:56px}.ctrl.jump{background:#285c68dd}.ctrl.duck{background:#4b3b64dd}
+.overlay{position:fixed;z-index:5;inset:0;display:grid;place-items:center;padding:18px;background:#07101acc}
+.card{width:min(520px,100%);max-height:88dvh;overflow:auto;padding:20px;background:#111e31;border:1px solid var(--line);border-radius:22px;box-shadow:0 20px 70px #0008}
+h1{font-size:clamp(25px,6vw,38px);margin:0 0 6px}h2{font-size:21px;margin:0 0 12px}p{color:var(--muted);line-height:1.5}.upgrade{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.upgrade b{display:block}.upgrade small{color:var(--muted)}.upgrade button{min-width:94px}.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.primary{background:#287b83}.gold{color:var(--gold)}#toast{position:fixed;z-index:4;top:88px;left:50%;transform:translateX(-50%);background:#101b2dee;padding:10px 16px;border:1px solid var(--line);border-radius:12px;opacity:0;transition:opacity .2s;pointer-events:none}#toast.show{opacity:1}#testResults{font:12px ui-monospace,monospace;white-space:pre-wrap;background:#091321;padding:10px;border-radius:10px;max-height:34dvh;overflow:auto}
+@media(max-width:520px){.pill{font-size:12px;padding:7px 9px}.ctrl{width:58px;height:58px}.ctrl.small{width:56px;height:52px}.hud{gap:4px}.actions button{padding:8px}}
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Project Sidequest Jump'n'Run"></canvas>
+<div class="hud">
+ <div class="pill stats"><span>❤ <b id="hp">3</b></span><span>◆ <b id="crystals">0</b></span><span>● <b id="coins">0</b></span><span>STUFE <b id="level">1</b></span></div>
+ <div class="actions"><button id="upgradeOpen">⬆ Upgrades</button><button id="pause">Ⅱ</button></div>
+</div>
+<div id="toast" role="status"></div>
+<div id="controls" aria-label="Touch-Steuerung">
+ <div class="pad"><button class="ctrl" data-key="left" aria-label="Nach links">◀</button><button class="ctrl" data-key="right" aria-label="Nach rechts">▶</button></div>
+ <div class="verbs"><button class="ctrl small duck" data-key="duck">DUCK</button><button class="ctrl jump" data-key="jump">⬆</button></div>
+</div>
+<div id="overlay" class="overlay">
+ <section class="card">
+  <h1>PROJECT <span class="gold">SIDEQUEST</span></h1>
+  <p>Ein kompakter 2D-Side-Scroller als vollständiger Fidorla-End-to-End-Test. Laufe nach rechts, springe über Fallen, weiche Gegnern aus oder besiege sie durch Draufspringen und sammle Kristalle für Upgrades.</p>
+  <p><b>Steuerung:</b> ◀ ▶ bewegen · ⬆ springen · DUCK ducken. Auf dem Desktop zusätzlich A/D oder Pfeiltasten, W/Leertaste und S.</p>
+  <div class="row"><button class="primary" id="start">Spiel starten</button><button id="showTests">Selbsttest anzeigen</button></div>
+  <div id="testBox" hidden><h2 style="margin-top:16px">Lokale Spiel-Logiktests</h2><pre id="testResults"></pre></div>
+ </section>
+</div>
+<div id="upgradeOverlay" class="overlay" hidden>
+ <section class="card"><h2>Protagonist-Upgrades</h2><p>Kristalle aus dem Level ausgeben. Gekaufte Verbesserungen wirken sofort.</p><div id="upgradeList"></div><div class="row"><button id="upgradeClose" class="primary">Weiter spielen</button></div></section>
+</div>
+<script>
+(()=>{
+'use strict';
+const canvas=document.querySelector('#game'),ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+const input={left:false,right:false,jump:false,duck:false};
+const world={width:3600,ground:0,camera:0,gravity:1800};
+const player={x:90,y:0,w:34,h:48,vx:0,vy:0,grounded:false,airJump:true,hp:3,invuln:0,coins:0,crystals:0,score:0,face:1,duck:false,upgrades:{jump:0,speed:0,armor:0,magnet:0,double:0}};
+const prices={jump:3,speed:3,armor:4,magnet:4,double:6};
+const upgradeInfo={jump:['Sprungkraft','Erhöht die Sprunghöhe.'],speed:['Tempo','Erhöht die Laufgeschwindigkeit.'],armor:['Rüstung','Ein zusätzlicher Trefferpunkt pro Stufe.'],magnet:['Kristallmagnet','Zieht Kristalle aus größerer Entfernung an.'],double:['Doppelsprung','Erlaubt einen zweiten Sprung in der Luft.']};
+let W=innerWidth,H=innerHeight,dpr=1,last=0,raf=0,active=false,paused=false,won=false,toastTimer=0,checkpoint=90;
+let platforms=[],spikes=[],gems=[],coins=[],enemies=[],goal=0;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const overlap=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
+function resize(){W=innerWidth;H=innerHeight;dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0);}
+addEventListener('resize',resize);resize();
+function groundY(){return H-Math.max(100,Math.min(150,H*.19));}
+function makeLevel(){
+ const g=groundY();world.ground=g;platforms=[{x:0,y:g,w:650,h:90},{x:760,y:g,w:530,h:90},{x:1410,y:g,w:570,h:90},{x:2090,y:g,w:590,h:90},{x:2790,y:g,w:810,h:90},
+ {x:440,y:g-95,w:130,h:18},{x:920,y:g-120,w:150,h:18},{x:1120,y:g-190,w:120,h:18},{x:1540,y:g-115,w:140,h:18},{x:1770,y:g-190,w:130,h:18},{x:2220,y:g-130,w:140,h:18},{x:2460,y:g-205,w:150,h:18},{x:3000,y:g-120,w:150,h:18},{x:3260,y:g-190,w:130,h:18}];
+ spikes=[{x:300,y:g-22,w:70,h:22},{x:830,y:g-22,w:80,h:22},{x:1320,y:g-22,w:65,h:22},{x:1960,y:g-22,w:75,h:22},{x:2700,y:g-22,w:70,h:22},{x:3160,y:g-22,w:85,h:22}];
+ gems=[470,970,1160,1580,1810,2260,2500,3040,3300].map((x,i)=>({x,y:g-[145,170,235,165,235,180,250,170,235][i],r:10,taken:false}));
+ coins=[180,220,500,550,970,1010,1160,1600,1640,1810,2260,2300,2500,2540,3050,3300,3350].map((x,i)=>({x,y:g-70-(i%3)*25,r:8,taken:false}));
+ enemies=[{x:520,y:g-34,w:34,h:34,min:480,max:620,v:65,hp:1},{x:1040,y:g-34,w:34,h:34,min:980,max:1220,v:80,hp:1},{x:1690,y:g-34,w:34,h:34,min:1600,max:1910,v:95,hp:2},{x:2350,y:g-34,w:34,h:34,min:2160,max:2600,v:105,hp:2},{x:3070,y:g-34,w:38,h:38,min:2920,max:3500,v:120,hp:3}];
+ goal=world.width-115;world.camera=0;
+}
+makeLevel();
+function maxHp(){return 3+player.upgrades.armor;}
+function updateHud(){$('hp').textContent=player.hp;$('crystals').textContent=player.crystals;$('coins').textContent=player.coins;$('level').textContent=1+Math.floor(player.x/1200);}
+function say(s){$('toast').textContent=s;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),1500);}
+function buy(key){const cost=prices[key],lvl=player.upgrades[key];if(lvl>=3){say('Upgrade bereits auf Maximum.');return;}if(player.crystals<cost){say('Nicht genügend Kristalle.');return;}player.crystals-=cost;player.upgrades[key]++;if(key==='armor'){player.hp=Math.min(maxHp(),player.hp+1);}updateHud();renderUpgrades();say(upgradeInfo[key][0]+' verbessert!');}
+function renderUpgrades(){$('upgradeList').replaceChildren();for(const key of Object.keys(prices)){const lvl=player.upgrades[key],line=document.createElement('div');line.className='upgrade';const info=document.createElement('div');info.innerHTML='<b>'+upgradeInfo[key][0]+' · '+lvl+'/3</b><small>'+upgradeInfo[key][1]+'</small>';const b=document.createElement('button');b.textContent=lvl>=3?'MAX':('◆ '+prices[key]);b.disabled=lvl>=3||player.crystals<prices[key];b.onclick=()=>buy(key);line.append(info,b);$('upgradeList').append(line);}}
+function openUpgrades(){paused=true;renderUpgrades();$('upgradeOverlay').hidden=false;}
+function closeUpgrades(){$('upgradeOverlay').hidden=true;paused=false;last=performance.now();}
+function reset(){player.x=90;player.y=world.ground-player.h;player.vx=player.vy=0;player.hp=maxHp();player.invuln=0;player.coins=player.crystals=player.score=0;player.upgrades={jump:0,speed:0,armor:0,magnet:0,double:0};checkpoint=90;won=false;makeLevel();updateHud();}
+function respawn(){player.hp--;if(player.hp<=0){active=false;$('overlay').hidden=false;$('start').textContent='Erneut versuchen';say('Game Over — versuche es erneut.');return;}player.x=checkpoint;player.y=world.ground-player.h;player.vx=player.vy=0;player.invuln=1.5;updateHud();say('Checkpoint!');}
+function jump(){if(!active||paused)return;if(player.grounded){player.vy=-(590+player.upgrades.jump*75);player.grounded=false;player.airJump=true;}else if(player.upgrades.double>0&&player.airJump){player.vy=-570;player.airJump=false;}}
+function keySet(k,v){if(k in input)input[k]=v;if(k==='jump'&&v)jump();}
+document.querySelectorAll('[data-key]').forEach(b=>{const k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture?.(e.pointerId);keySet(k,true);});for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,e=>{e.preventDefault();keySet(k,false);});});
+addEventListener('keydown',e=>{const k={ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right',ArrowUp:'jump',' ':'jump',w:'jump',ArrowDown:'duck',s:'duck'}[e.key];if(k){e.preventDefault();keySet(k,true);}});
+addEventListener('keyup',e=>{const k={ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right',ArrowUp:'jump',' ':'jump',w:'jump',ArrowDown:'duck',s:'duck'}[e.key];if(k)keySet(k,false);});
+$('upgradeOpen').onclick=openUpgrades;$('upgradeClose').onclick=closeUpgrades;
+$('pause').onclick=()=>{if(!active)return;paused=!paused;$('pause').textContent=paused?'▶':'Ⅱ';if(!paused)last=performance.now();say(paused?'Pausiert':'Weiter geht’s!');};
+$('start').onclick=()=>{reset();active=true;paused=false;$('overlay').hidden=true;$('pause').textContent='Ⅱ';last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);};
+$('showTests').onclick=()=>{const box=$('testBox');box.hidden=!box.hidden;if(!box.hidden)runSelfTests();};
+function runSelfTests(){const checks=[];const test=(name,fn)=>{try{if(!fn())throw Error('Bedingung nicht erfüllt');checks.push('PASS  '+name);}catch(e){checks.push('FAIL  '+name+' — '+e.message);}};test('Kollisionsprüfung erkennt Überschneidung',()=>overlap({x:0,y:0,w:10,h:10},{x:5,y:5,w:10,h:10}));test('Kollisionsprüfung verwirft getrennte Objekte',()=>!overlap({x:0,y:0,w:10,h:10},{x:20,y:20,w:5,h:5}));test('Begrenzung hält Werte im Intervall',()=>clamp(120,0,100)===100&&clamp(-5,0,100)===0);test('Upgrade-Kosten sind definiert',()=>Object.keys(upgradeInfo).length===5&&Object.values(prices).every(n=>n>0));test('Level enthält Fallen, Gegner und Sammelobjekte',()=>spikes.length>=5&&enemies.length>=4&&gems.length>=5&&coins.length>=8);test('Ziel liegt rechts vom Start',()=>goal>player.x&&goal<world.width);$('testResults').textContent=checks.join('\n')+'\n\n'+checks.filter(x=>x.startsWith('PASS')).length+'/'+checks.length+' bestanden.\nHinweis: Diese Logiktests ersetzen keinen vollständigen Browser-/Touch-Regressionstest.';return checks.every(x=>x.startsWith('PASS'));}
+function hurt(){if(player.invuln>0)return;respawn();}
+function update(dt){const g=world.ground;const speed=245+player.upgrades.speed*42;player.duck=input.duck&&player.grounded;const target=(input.right?1:0)-(input.left?1:0);player.vx=target*speed;if(target)player.face=target;const h=player.duck?29:48;if(player.duck){player.y+=player.h-h;player.h=h;}else if(player.h!==48){player.y-=48-player.h;player.h=48;}
+player.x=clamp(player.x+player.vx*dt,0,world.width-player.w);player.vy+=world.gravity*dt;const oldY=player.y;player.y+=player.vy*dt;player.grounded=false;
+for(const p of platforms){if(player.x+player.w>p.x&&player.x<p.x+p.w&&oldY+player.h<=p.y+8&&player.y+player.h>=p.y&&player.vy>=0){player.y=p.y-player.h;player.vy=0;player.grounded=true;player.airJump=true;}}
+if(player.y>H+150){hurt();return;}
+for(const s of spikes){if(overlap(player,{x:s.x+5,y:s.y+7,w:s.w-10,h:s.h-7})){hurt();break;}}
+for(const e of enemies){if(e.hp<=0)continue;e.x+=e.v*dt;if(e.x<e.min||e.x+e.w>e.max)e.v*=-1;if(overlap(player,e)){if(player.vy>80&&player.y+player.h-e.y<22){e.hp--;player.vy=-360;player.score+=100;if(e.hp<=0)say('Gegner besiegt!');}else hurt();}}
+const magnet=player.upgrades.magnet*48;for(const c of gems){if(c.taken)continue;const dx=player.x+player.w/2-c.x,dy=player.y+player.h/2-c.y,dist=Math.hypot(dx,dy);if(dist<magnet+24){c.x+=dx/dist*100*dt;c.y+=dy/dist*100*dt;}if(dist<25||overlap(player,{x:c.x-9,y:c.y-9,w:18,h:18})){c.taken=true;player.crystals++;player.score+=50;updateHud();}}
+for(const c of coins){if(!c.taken&&overlap(player,{x:c.x-8,y:c.y-8,w:16,h:16})){c.taken=true;player.coins++;player.score+=10;updateHud();}}
+if(player.x>checkpoint+500)checkpoint=Math.floor(player.x/500)*500;
+if(player.x>=goal&&!won){won=true;active=false;$('overlay').hidden=false;$('start').textContent='Noch einmal spielen';$('overlay').querySelector('h1').innerHTML='LEVEL <span class="gold">GESCHAFFT!</span>';$('overlay').querySelector('p').textContent='Ziel erreicht! Punkte: '+player.score+' · Münzen: '+player.coins+' · Kristalle: '+player.crystals+'. Deine Upgrades und Spielfortschritte waren während des Levels aktiv.';}
+player.invuln=Math.max(0,player.invuln-dt);world.camera=clamp(player.x-W*.36,0,world.width-W);updateHud();}
+function draw(){const g=world.ground;const grad=ctx.createLinearGradient(0,0,0,H);grad.addColorStop(0,'#142d49');grad.addColorStop(1,'#091321');ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
+ctx.save();ctx.translate(-world.camera,0);
+for(let i=0;i<8;i++){const x=i*520-world.camera*.18;ctx.fillStyle=i%2?'#203c55':'#1a344d';ctx.beginPath();ctx.moveTo(x,g-35);ctx.lineTo(x+180,g-220-(i%3)*40);ctx.lineTo(x+390,g-35);ctx.fill();}
+for(const p of platforms){ctx.fillStyle='#314b5d';ctx.fillRect(p.x,p.y,p.w,p.h);ctx.fillStyle='#61b7a5';ctx.fillRect(p.x,p.y,p.w,7);for(let x=p.x+20;x<p.x+p.w;x+=42){ctx.fillStyle='#45677a';ctx.fillRect(x,p.y+22,18,4);}}
+for(const s of spikes){ctx.fillStyle='#f07870';for(let x=s.x;x<s.x+s.w;x+=18){ctx.beginPath();ctx.moveTo(x,s.y+s.h);ctx.lineTo(x+9,s.y);ctx.lineTo(x+18,s.y+s.h);ctx.fill();}}
+for(const c of coins){if(c.taken)continue;ctx.fillStyle='#ffd76b';ctx.beginPath();ctx.arc(c.x,c.y,7,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff0a5';ctx.fillRect(c.x-1,c.y-4,2,8);}
+for(const c of gems){if(c.taken)continue;ctx.fillStyle='#6ee7e0';ctx.beginPath();ctx.moveTo(c.x,c.y-11);ctx.lineTo(c.x+9,c.y);ctx.lineTo(c.x,c.y+11);ctx.lineTo(c.x-9,c.y);ctx.closePath();ctx.fill();ctx.strokeStyle='#d5ffff';ctx.stroke();}
+for(const e of enemies){if(e.hp<=0)continue;ctx.fillStyle='#ed806e';ctx.beginPath();ctx.roundRect(e.x,e.y,e.w,e.h,10);ctx.fill();ctx.fillStyle='#fff';ctx.fillRect(e.x+8,e.y+10,5,5);ctx.fillRect(e.x+e.w-13,e.y+10,5,5);ctx.fillStyle='#253448';ctx.fillRect(e.x+8,e.y+e.h-7,e.w-16,4);}
+ctx.fillStyle='#f4d18a';ctx.fillRect(goal,g-92,5,92);ctx.fillStyle='#61d6c6';ctx.beginPath();ctx.moveTo(goal+5,g-90);ctx.lineTo(goal+54,g-76);ctx.lineTo(goal+5,g-62);ctx.fill();
+if(!(player.invuln>0&&Math.floor(performance.now()/90)%2)){ctx.fillStyle='#8ca9ff';ctx.beginPath();ctx.roundRect(player.x,player.y,player.w,player.h,9);ctx.fill();ctx.fillStyle='#14223a';ctx.fillRect(player.x+(player.face>0?22:7),player.y+13,5,6);ctx.fillStyle='#dbe8ff';ctx.fillRect(player.x+6,player.y+player.h-5,9,5);ctx.fillRect(player.x+20,player.y+player.h-5,9,5);}
+ctx.restore();
+ctx.fillStyle='#ffffffaa';ctx.font='12px system-ui';ctx.fillText('SIDEQUEST  /  '+Math.floor(player.x)+' m',14,H-16);
+}
+function loop(t){if(!active)return;const dt=Math.min(.032,(t-last)/1000||0);last=t;if(!paused)update(dt);draw();raf=requestAnimationFrame(loop);}
+runSelfTests();draw();
+})();
+</script>
+</body>
+</html>
