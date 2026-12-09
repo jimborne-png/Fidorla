@@ -7338,7 +7338,7 @@ Chain222=(()=>{
  function diagnosisIntent291(task){
   if(diagnosisTestIntent292(task))return false;
   // Explicit live-registry requests must bypass the static historical diagnosis path.
-  if(/host:registry\\s*\\/\\s*list|live[- ]?registry|tatsächliche[rn]?\\s+(?:live[- ]?)?registerabfrage/iu.test(String(task)))return false;
+  if(/host:registry\s*\/\s*list|live[- ]?registry|tatsächliche[rn]?\s+(?:live[- ]?)?registerabfrage/iu.test(String(task)))return false;
   const q=primary286(task);
   if(/^erfahrungsdiagnose[.!? ]*$/iu.test(q))return true;
   const negative=/(?:negativ\w*\s+(?:erfahr\w*|rückgab\w*|aufträg\w*|ergebn\w*)|fehlgeschlagen\w*\s+(?:werkzeug\w*|aufruf\w*|aufträg\w*)|nichtantwort\w*|produktive\w*\s+fehler\w*)/iu.test(q);
@@ -8285,7 +8285,7 @@ Chain222=(()=>{
   return v?.project===project&&Array.isArray(v.records)&&v.records.every(x=>x.project===project&&['user','assistant'].includes(x.role));
  }
  async function run(t,signal,initial=null,previous=null){
-  const task=previous?.task||taskOf(t);if(TransferTask297.intent(task))return TransferTask297.run(task,signal);if(diagnosisTestIntent292(task))return diagnosisTest292(task,signal);if(diagnosisIntent291(task))return diagnose291(task,signal);const plan=resolvePlan266(task,previous);const directHostInspection=!!plan.readOnly&&/host:registry\\s*\\/\\s*list|live[- ]?registry|tatsächliche[rn]?\\s+(?:live[- ]?)?registerabfrage/iu.test(String(task));if(directHostInspection&&!initial)initial={action:'call',toolId:'host:registry',method:'list',input:{}};let localMode=previous?.localDom242||null;if(!task)return 'Kein Auftrag für die Werkzeugkette angegeben.';
+  const task=previous?.task||taskOf(t);if(TransferTask297.intent(task))return TransferTask297.run(task,signal);if(diagnosisTestIntent292(task))return diagnosisTest292(task,signal);if(diagnosisIntent291(task))return diagnose291(task,signal);const plan=resolvePlan266(task,previous);const directHostInspection=!!plan.readOnly&&/host:registry\s*\/\s*list|live[- ]?registry|tatsächliche[rn]?\s+(?:live[- ]?)?registerabfrage/iu.test(String(task));if(directHostInspection&&!initial)initial={action:'call',toolId:'host:registry',method:'list',input:{}};let localMode=previous?.localDom242||null;if(!task)return 'Kein Auftrag für die Werkzeugkette angegeben.';
   if(task.length>MAX_INPUT||sensitive(task))return 'Auftrag zu lang oder vertrauliche Daten erkannt. Keine Werkzeugkette gestartet.';
   let localFallback='';const wordChoice=!previous&&plan.word286?await wordChoice286(plan,signal):null;const experienceView=plan.experience288&&!wordChoice?await experienceView288(FidorlaProjects.id(),signal):null;const experienceChoice=!previous&&!plan.word286&&experienceView?experienceChoice288(plan.experience288,experienceView):null;if(wordChoice||experienceChoice)localMode={word286:!!wordChoice,experience288:!!experienceChoice};if(!previous&&plan.transfer){const local=await tryLocalTransfer253(task,plan,signal);if(local?.answer)return local.answer;localFallback=local?.fallback||'';}if(!localMode&&!directHostInspection&&!Router.hasText())return (localFallback?localFallback+'\n':'')+'Kein Textmodell verfügbar. Keine weitere modellgestützte Auswahl ausgeführt; direkte Host-Aufrufe bleiben verfügbar.';
   const consentProject=FidorlaProjects.id(),historyBatch=historyBatch270(plan,localMode);
