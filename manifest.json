@@ -1,0 +1,20 @@
+{
+  "name": "Fidorla",
+  "short_name": "Fidorla",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#87ceeb",
+  "icons": [
+    {
+      "src": "./1000066312.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./1000066312.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
