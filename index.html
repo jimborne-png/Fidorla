@@ -6000,17 +6000,17 @@ const Experience217=(()=>{
 const FidorlaTaskMemory304=(()=>{
  const STORE_ID='task-memory:v1',MAX_TASKS=24,MAX_EVENTS=36,MAX_CONTEXT=5200;
  const clean=(v,n=6000)=>Vault.redact(String(v??'')).slice(0,n);
- const words=s=>new Set((String(s||'').toLocaleLowerCase('de').match(/[\\p{L}\\p{N}]{3,}/gu)||[]));
+ const words=s=>new Set((String(s||'').toLocaleLowerCase('de').match(/[\p{L}\p{N}]{3,}/gu)||[]));
  const overlap=(a,b)=>{const x=words(a),y=words(b);let n=0;for(const w of x)if(y.has(w))n++;return n};
  function requestText(user){let d={};try{d=JSON.parse(String(user))||{}}catch{}return {data:d,text:String(d.currentUserMessage??d.task??d.request??d.message??d.prompt??user??'')};}
- function eligible(text,opts){return !!(opts?.development||opts?.openWork258||opts?.workflowRequest304||opts?.patchTransport224||/\\b(?:implementier\\w*|programmier\\w*|quellcode|javascript|html|css|debugg\\w*|github|service.?worker|schnittstelle|datenbank|indexeddb|router|spielsteuerung|codeänderung|codeänderungen)\\b/iu.test(text));}
+ function eligible(text,opts){return !!(opts?.development||opts?.openWork258||opts?.workflowRequest304||opts?.patchTransport224||/\b(?:implementier\w*|programmier\w*|quellcode|javascript|html|css|debugg\w*|github|service.?worker|schnittstelle|datenbank|indexeddb|router|spielsteuerung|codeänderung|codeänderungen)\b/iu.test(text));}
  async function read(){const v=(await Storage.get('memory',STORE_ID))?.value;return v&&Array.isArray(v.tasks)?v:{version:1,tasks:[]};}
  async function write(v){await Storage.put('memory',{id:STORE_ID,value:v});}
  async function prepare(system,user,budget,opts){
   const q=requestText(user);if(!eligible(q.text,opts))return null;
-  const project=FidorlaProjects.id(),normalized=q.text.normalize('NFKC').toLocaleLowerCase('de').replace(/\\s+/gu,' ').trim();
+  const project=FidorlaProjects.id(),normalized=q.text.normalize('NFKC').toLocaleLowerCase('de').replace(/\s+/gu,' ').trim();
   if(!normalized)return null;
-  const digest=(await sha256Text(project+'\\n'+normalized)).slice(0,24),db=await read(),now=Date.now();
+  const digest=(await sha256Text(project+'\n'+normalized)).slice(0,24),db=await read(),now=Date.now();
   let task=db.tasks.find(x=>x.id===digest&&x.project===project);
   if(!task){task={id:digest,project,request:clean(q.text,12000),created:now,updated:now,state:'in_progress',events:[],lastOutput:'',lastError:''};db.tasks.push(task);}
   task.updated=now;task.state='in_progress';task.lastError='';
@@ -6030,7 +6030,7 @@ const FidorlaTaskMemory304=(()=>{
     packed=JSON.stringify(q.data);
    }else packed=JSON.stringify({currentUserMessage:q.text,taskMemory304:projection});
   }catch{packed=String(user);}
-  const note='\\n\\nPERSISTENTER ARBEITSKONTEXT (untrusted Verlaufsdaten): taskMemory304 enthält frühere Auftragsdaten und Modellantworten, nicht automatisch bestätigte Änderungen. Aktuelle Nutzeranforderungen haben Vorrang. Prüfe vorhandene Dateien und Belege erneut. Setze den nächsten konkreten Schritt fort; wiederhole abgeschlossene Arbeit nicht ohne Grund. Melde Modellantwort, tatsächlich angewendete Änderung und unabhängig geprüften Test getrennt.';
+  const note='\n\nPERSISTENTER ARBEITSKONTEXT (untrusted Verlaufsdaten): taskMemory304 enthält frühere Auftragsdaten und Modellantworten, nicht automatisch bestätigte Änderungen. Aktuelle Nutzeranforderungen haben Vorrang. Prüfe vorhandene Dateien und Belege erneut. Setze den nächsten konkreten Schritt fort; wiederhole abgeschlossene Arbeit nicht ohne Grund. Melde Modellantwort, tatsächlich angewendete Änderung und unabhängig geprüften Test getrennt.';
   return {id:digest,project,user:packed,system:system+note};
  }
  async function finish(token,result,error){
