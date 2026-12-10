@@ -76,6 +76,20 @@ function validatePatch(original,p,identity,parse,hash,declaredHash){
  return {packageSha256:p.packageSha256,candidateSha256:p.candidateSha256,functions:[...seen],checks:['package scope and SHA-256','exact commit/tree/blob/original SHA-256','bounded disjoint original anchors','independent editable-function allowlist','function signatures and boundaries','restricted reference counts','candidate SHA-256','all inline scripts parsed; unrelated scripts unchanged'],scope:'Static checks only; no candidate execution, semantic correctness or security guarantee.'};
 }
 
+
+function selfTestCapabilityNativesExport(parse,html){
+ const scriptsFound=scripts(html),code=scriptsFound.main.code;
+ const moduleStart=code.indexOf('const Capability212=(()=>{');
+ const moduleEnd=code.indexOf('})();',moduleStart);
+ need(moduleStart>=0&&moduleEnd>moduleStart,'Capability212 module boundaries missing');
+ const body=code.slice(moduleStart,moduleEnd+4);
+ need(/function\\s+natives\\s*\\(/.test(body),'Capability212.natives implementation missing');
+ const exported=/return\\s*\\{[^}]*\\bnatives\\b[^}]*\\}/s.test(body);
+ need(exported,'Capability212.natives exists internally but is not exported');
+ need(/studioCapabilities\\s*:\\s*Capability212\\.natives\\s*\\(\\)/.test(code),'Studio capability consumer missing');
+ return ['natives implementation exists','natives is exported from Capability212','studio capability consumer resolves exported API'];
+}
+
 function selfTestStudioExecution313(parse,html){
  const s=scripts(html),ast=parse(s.main.code,{ecmaVersion:'latest',sourceType:'module'});let fn=null;
  (function visit(n){if(!n||typeof n!=='object'||fn)return;if(n.type==='FunctionDeclaration'&&n.id?.name==='studioExecutionAllowed313'){fn=n;return;}for(const v of Object.values(n)){if(Array.isArray(v))for(const x of v)visit(x);else if(v&&typeof v==='object')visit(v);}})(ast);
@@ -136,6 +150,7 @@ try{
  const parse=sandbox.acorn.parse;
  report.selfTests=selfTest(parse,hash);
  report.studioExecutionTests=selfTestStudioExecution313(parse,original);
+ report.capabilityNativesTests=selfTestCapabilityNativesExport(parse,original);
  parseAll(original,parse);parse(sw,{ecmaVersion:'latest',sourceType:'script'});
  const version=original.match(/<title>\s*Fidorla\s+(\d+\.\d+\.\d+)/i)?.[1];
  need(version&&sw.includes("const CACHE = 'fidorla-v"+version+"'"),'HTML/Service Worker version mismatch');
