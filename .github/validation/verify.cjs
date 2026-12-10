@@ -77,7 +77,8 @@ function validatePatch(original,p,identity,parse,hash,declaredHash){
 }
 
 function selfTestStudioExecution313(parse,html){
- const s=scripts(html),ast=parse(s.main.code,{ecmaVersion:'latest',sourceType:'module'}),fn=ast.body.find(x=>x.type==='FunctionDeclaration'&&x.id?.name==='studioExecutionAllowed313');
+ const s=scripts(html),ast=parse(s.main.code,{ecmaVersion:'latest',sourceType:'module'});let fn=null;
+ (function visit(n){if(!n||typeof n!=='object'||fn)return;if(n.type==='FunctionDeclaration'&&n.id?.name==='studioExecutionAllowed313'){fn=n;return;}for(const v of Object.values(n)){if(Array.isArray(v))for(const x of v)visit(x);else if(v&&typeof v==='object')visit(v);}})(ast);
  need(!!fn,'Studio execution transition gate missing');
  const sandbox={};require('node:vm').runInNewContext(s.main.code.slice(fn.start,fn.end)+';this.studioExecutionAllowed313=studioExecutionAllowed313;',sandbox,{timeout:3000});
  const allow=sandbox.studioExecutionAllowed313,checks=[
