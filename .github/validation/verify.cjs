@@ -83,7 +83,7 @@ function selfTestCapabilityNativesExport(parse,html){
  const moduleEnd=code.indexOf('})();',moduleStart);
  need(moduleStart>=0&&moduleEnd>moduleStart,'Capability212 module boundaries missing');
  const body=code.slice(moduleStart,moduleEnd+4);
- need(/function\\s+natives\\s*\\(/.test(body),'Capability212.natives implementation missing');
+ need(/function\s+natives\s*\(/.test(body),'Capability212.natives implementation missing');
  const exported=/return\\s*\\{[^}]*\\bnatives\\b[^}]*\\}/s.test(body);
  need(exported,'Capability212.natives exists internally but is not exported');
  need(/studioCapabilities\\s*:\\s*Capability212\\.natives\\s*\\(\\)/.test(code),'Studio capability consumer missing');
