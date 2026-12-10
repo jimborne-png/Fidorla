@@ -75,6 +75,19 @@ function validatePatch(original,p,identity,parse,hash,declaredHash){
  need([...seen].every(k=>newTargets.has(k)),'Changed function missing after reconstruction');
  return {packageSha256:p.packageSha256,candidateSha256:p.candidateSha256,functions:[...seen],checks:['package scope and SHA-256','exact commit/tree/blob/original SHA-256','bounded disjoint original anchors','independent editable-function allowlist','function signatures and boundaries','restricted reference counts','candidate SHA-256','all inline scripts parsed; unrelated scripts unchanged'],scope:'Static checks only; no candidate execution, semantic correctness or security guarantee.'};
 }
+
+function selfTestStudioExecution313(parse,html){
+ const s=scripts(html),ast=parse(s.main.code,{ecmaVersion:'latest',sourceType:'module'}),fn=ast.body.find(x=>x.type==='FunctionDeclaration'&&x.id?.name==='studioExecutionAllowed313');
+ need(!!fn,'Studio execution transition gate missing');
+ const sandbox={};require('node:vm').runInNewContext(s.main.code.slice(fn.start,fn.end)+';this.studioExecutionAllowed313=studioExecutionAllowed313;',sandbox,{timeout:3000});
+ const allow=sandbox.studioExecutionAllowed313,checks=[
+  allow('planned','prompt_prepared'),allow('prompt_prepared','production_started'),allow('production_started','result_returned'),allow('result_returned','asset_readback'),allow('studio_opened','runtime_test_pending'),allow('runtime_test_failed','repair_started'),allow('repair_started','production_started'),
+  !allow('planned','completed'),!allow('result_returned','runtime_test_passed'),!allow('completed','failed'),allow('production_started','failed')
+ ];
+ need(checks.every(Boolean),'Studio execution state test failed: '+JSON.stringify(checks));
+ return checks.length;
+}
+
 function selfTest(parse,hash){
  const base='<html><body><script type="module">const Reason68=(()=>{function demo(x){return x+1;}return {demo};})();</script></body></html>';
  const identity={commit:'a'.repeat(40),tree:'b'.repeat(40),blob:'c'.repeat(40),sha256:hash(base)};
@@ -121,6 +134,7 @@ try{
  need(typeof sandbox.acorn?.parse==='function','Trusted parser did not initialize');
  const parse=sandbox.acorn.parse;
  report.selfTests=selfTest(parse,hash);
+ report.studioExecutionTests=selfTestStudioExecution313(parse,original);
  parseAll(original,parse);parse(sw,{ecmaVersion:'latest',sourceType:'script'});
  const version=original.match(/<title>\s*Fidorla\s+(\d+\.\d+\.\d+)/i)?.[1];
  need(version&&sw.includes("const CACHE = 'fidorla-v"+version+"'"),'HTML/Service Worker version mismatch');
