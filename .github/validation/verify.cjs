@@ -133,7 +133,8 @@ function selfTestOpenWorkEvidence149(parse,html){
   {name:'arithmetic cannot satisfy a combined external provider test',ok:computed({quote:'Funktionstest mit Anbieteranfrage und Berechnung: 847 × 936 − 28.475.'},'Ergebnis: 764.317',policy)===null}
  ];
  const finalizeSource=main.code.slice(found.get('finalize').start,found.get('finalize').end);
- need(finalizeSource.includes('verifiedExecutionEvidence149(r,evidence,obs,pol)')&&finalizeSource.includes('computedStatus149(r,v?.answer,pol)')&&finalizeSource.includes("computed==='computed_verified'&&executionEvidence"),'Finalizer does not enforce the tested evidence helpers');
+ const finalizeChecks={provider:finalizeSource.includes('verifiedExecutionEvidence149(r,evidence,obs,pol)'),computed:finalizeSource.includes('computedStatus149(r,v?.answer,pol)'),separated:finalizeSource.includes("computed==='computed_verified'&&executionEvidence")};
+ need(Object.values(finalizeChecks).every(Boolean),'Finalizer does not enforce the tested evidence helpers: '+JSON.stringify(finalizeChecks));
  const moduleSource=main.code.slice(moduleNode.start,moduleNode.end);
  need(moduleSource.includes("'computed_verified'")&&moduleSource.includes("['supported','computed_verified'].includes"),'computed_verified is not accepted by closeout accounting');
  need(checks.every(x=>x.ok),'Open-work evidence tests failed: '+JSON.stringify(checks));
