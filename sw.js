@@ -2,6 +2,20 @@
 // Release 2.3.316: Novita AI plus reliable PWA update reload.
 
 const CACHE = 'fidorla-v2.3.316';
+const APP_VERSION = CACHE.match(/^fidorla-v(.+)$/)?.[1] || 'unbekannt';
+
+async function versionedHtml(response) {
+    const html = await response.text();
+    const headers = new Headers(response.headers);
+    headers.delete('content-length');
+    headers.delete('content-encoding');
+    headers.set('x-fidorla-version', APP_VERSION);
+    return new Response(html.replaceAll('__FIDORLA_VERSION__', APP_VERSION), {
+        status: response.status,
+        statusText: response.statusText,
+        headers
+    });
+}
 const SHELL = new URL('index.html', self.registration.scope).href;
 const ROOT = new URL('./', self.registration.scope).href;
 const BACKGROUND = new URL('fidorla-background.webp', self.registration.scope).href;
@@ -18,7 +32,8 @@ self.addEventListener('install', event => event.waitUntil((async () => {
     if (!image.ok || !(image.headers.get('content-type') || '').includes('image/webp'))
         throw Error('Hintergrundbild nicht verfügbar');
     const cache = await caches.open(CACHE);
-    await cache.put(SHELL, r);
+    const versionedShell = await versionedHtml(r);
+    await cache.put(SHELL, versionedShell.clone());
     await cache.put(BACKGROUND, image);
     await self.skipWaiting();
 })()));
@@ -81,8 +96,11 @@ self.addEventListener('fetch', event => {
             const response = await fetch(req, {cache: 'no-store'});
 
             if (response.ok &&
-                (response.headers.get('content-type') || '').includes('text/html'))
-                await cache.put(SHELL, response.clone());
+                (response.headers.get('content-type') || '').includes('text/html')) {
+                const versioned = await versionedHtml(response);
+                await cache.put(SHELL, versioned.clone());
+                return versioned;
+            }
 
             return response;
         } catch (e) {
