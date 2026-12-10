@@ -129,10 +129,11 @@ function selfTestOpenWorkEvidence149(parse,html){
   {name:'provider invocation with request ID, readback and hash is supported',ok:verify(req,[id],[good],policy)===true},
   {name:'read-only task does not require external execution',ok:verify(req,[id],[registry],{wantsTest:false,noExec:true})===true},
   {name:'correct deterministic arithmetic is separately computed_verified',ok:computed({quote:'Prüfe folgende Berechnung: 847 × 936 − 28.475.'},'Ergebnis: 764.317')==='computed_verified'},
-  {name:'incorrect arithmetic remains open',ok:computed({quote:'Prüfe folgende Berechnung: 847 × 936 − 28.475.'},'Ergebnis: 764.318')==='open'}
+  {name:'incorrect arithmetic remains open',ok:computed({quote:'Prüfe folgende Berechnung: 847 × 936 − 28.475.'},'Ergebnis: 764.318')==='open'},
+  {name:'arithmetic cannot satisfy a combined external provider test',ok:computed({quote:'Funktionstest mit Anbieteranfrage und Berechnung: 847 × 936 − 28.475.'},'Ergebnis: 764.317',policy)===null}
  ];
  const finalizeSource=main.code.slice(found.get('finalize').start,found.get('finalize').end);
- need(finalizeSource.includes('verifiedExecutionEvidence149(r,evidence,obs,pol)')&&finalizeSource.includes("computedStatus149(r,v?.answer)"),'Finalizer does not enforce the tested evidence helpers');
+ need(finalizeSource.includes('verifiedExecutionEvidence149(r,evidence,obs,pol)')&&finalizeSource.includes('computedStatus149(r,v?.answer,pol)')&&finalizeSource.includes("computed==='computed_verified'&&executionEvidence"),'Finalizer does not enforce the tested evidence helpers');
  const moduleSource=main.code.slice(moduleNode.start,moduleNode.end);
  need(moduleSource.includes("'computed_verified'")&&moduleSource.includes("['supported','computed_verified'].includes"),'computed_verified is not accepted by closeout accounting');
  need(checks.every(x=>x.ok),'Open-work evidence tests failed: '+JSON.stringify(checks));
