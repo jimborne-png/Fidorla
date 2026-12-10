@@ -11256,8 +11256,9 @@ const OpenWork305=(()=>{
   if(!Array.isArray(evidence)||!Array.isArray(observations))return false;
   return evidence.some(id=>observations.some(o=>o.evidenceId===id&&o.origin==='model-call'&&o.status==='returned'&&o.dataIncluded===true&&typeof o.requestId==='string'&&o.requestId===id&&/^[a-f0-9]{64}$/u.test(o.resultHash||'')&&o.testReadbackVerified===true&&providerAction149(o)));
  }
- function computedStatus149(requirement,answer){
+ function computedStatus149(requirement,answer,pol){
   const text=String(requirement?.quote||'')+' '+String(requirement?.criterion||'');
+  if(pol?.wantsTest&&!pol?.noExec&&/(?:funktionstest|funktionsaufruf|api[- ]?anfrage|anfrage[\s\S]{0,100}(?:anbieter|api|modellrotation)|(?:anbieter|modellrotation)[\s\S]{0,100}(?:anfrage|aufruf|ausführ)|bestätigte[rn]?\s+ausführung|tatsächlich\s+verwendeten\s+anbieter)/iu.test(text))return null;
   if(!/(?:berechn|rechen|arithmetik|prüfe\s+folgende\s+berechnung)/iu.test(text))return null;
   const m=/(\d[\d.]*)\s*[×*x]\s*(\d[\d.]*)\s*[−–-]\s*(\d[\d.]*)/iu.exec(text);
   if(!m)return null;
@@ -11294,7 +11295,7 @@ const OpenWork305=(()=>{
    const x=v?.requirements?.find(y=>y.id===r.id);const cited=(x?.evidence||[]).map(canonical),evidence=[...new Set(cited.filter(z=>received.has(z)))];
    const invalid=cited.some(z=>!received.has(z));
     if(artifactScope188&&artifactIssue188&&/(?:synthetische\s+Eingabezeilen|dritten\s+möglichen\s+Antwortstatus|Referenzentscheidungen|beiden\s+historischen\s+JSON[- ]Antwortformaten)/iu.test(r.quote))return {...r,status:'open',evidence,note:'Synthetisches Ergebnis nicht bestätigt: '+artifactIssue188+' Historische RequestID ersetzt das fehlende Ergebnis nicht.'};
-   const computed=computedStatus149(r,v?.answer);const executionEvidence=verifiedExecutionEvidence149(r,evidence,obs,pol);const state=computed==='computed_verified'?'computed_verified':computed==='open'||x?.status==='supported'&&(!evidence.length||invalid||!executionEvidence)?'open':x?.status||'open';
+   const computed=computedStatus149(r,v?.answer,pol);const executionEvidence=verifiedExecutionEvidence149(r,evidence,obs,pol);const state=computed==='computed_verified'&&executionEvidence?'computed_verified':computed==='open'||!executionEvidence||x?.status==='supported'&&(!evidence.length||invalid)?'open':x?.status||'open';
    if(audit229&&/Werkzeug|Entwicklungsstand|Prüfungen|Prüfnachweise|Qualitätsnachweise|gespeicherte[n]? Nachweise/iu.test(r.quote)&&audit229.missing.length)return {...r,status:state==='supported'?'open':state,evidence,note:'Bestandsprüfung nicht vollständig nachgewiesen. '+audit229.missing.join(' ')};
    if(comparisonPending194&&comparisonRequirement194(r.quote))return {...r,status:'open',evidence,note:'Der angeforderte kontrollierte A/A/B-Methodenvergleich ist nicht als tatsächliche Messung nachgewiesen. Lese-Rückgaben, Fallplanung und gewöhnliche Werkzeugtests ersetzen weder Vergleich noch Transfernachweis.'};
    const historicVersions193=!review&&pol.noExec?historicalWorkVersions193(r.quote):[];
