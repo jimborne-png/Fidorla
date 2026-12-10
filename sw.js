@@ -1,7 +1,7 @@
 'use strict';
-// Release 2.3.315: Novita AI provider, encrypted key entry and cost-confirmed routing.
+// Release 2.3.316: Novita AI plus reliable PWA update reload.
 
-const CACHE = 'fidorla-v2.3.315';
+const CACHE = 'fidorla-v2.3.316';
 const SHELL = new URL('index.html', self.registration.scope).href;
 const ROOT = new URL('./', self.registration.scope).href;
 const BACKGROUND = new URL('fidorla-background.webp', self.registration.scope).href;
