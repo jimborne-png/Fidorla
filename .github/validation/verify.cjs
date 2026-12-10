@@ -103,6 +103,42 @@ function selfTestStudioExecution313(parse,html){
  return checks.length;
 }
 
+function selfTestOpenWorkEvidence149(parse,html){
+ const main=scripts(html).main,ast=parse(main.code,{ecmaVersion:'latest',sourceType:'module'});
+ let moduleNode=null;
+ walk(ast,n=>{if(n.type==='VariableDeclarator'&&n.id?.name==='OpenWork305'&&n.init?.type==='CallExpression'&&n.init.callee?.type==='ArrowFunctionExpression')moduleNode=n.init.callee.body;});
+ need(!!moduleNode,'OpenWork305 module missing');
+ const wanted=new Set(['providerAction149','verifiedExecutionEvidence149','computedStatus149','finalize']);
+ const found=new Map();
+ walk(moduleNode,n=>{if(n.type==='FunctionDeclaration'&&wanted.has(n.id?.name))found.set(n.id.name,n);});
+ need([...wanted].every(k=>found.has(k)),'Open-work evidence functions missing');
+ const source=[...wanted].map(k=>main.code.slice(found.get(k).start,found.get(k).end)).join('\n')+
+  ';this.providerAction149=providerAction149;this.verifiedExecutionEvidence149=verifiedExecutionEvidence149;this.computedStatus149=computedStatus149;';
+ const sandbox={};require('node:vm').runInNewContext(source,sandbox,{timeout:3000});
+ const verify=sandbox.verifiedExecutionEvidence149,computed=sandbox.computedStatus149;
+ const req={quote:'Kannst du eine Anfrage über einen dieser Anbieter ausführen?',criterion:'Echte Anfrage an Novita oder Featherless'};
+ const policy={wantsTest:true,noExec:false},id='req-provider-1';
+ const good={origin:'model-call',toolId:'host:models',method:'generate',input:{provider:'novita',model:'test-model'},status:'returned',requestId:id,evidenceId:id,dataIncluded:true,resultHash:'a'.repeat(64),testReadbackVerified:true,data:{provider:'novita',status:'ok'}};
+ const badReturn={...good,dataIncluded:false,resultHash:null};
+ const registry={...good,toolId:'host:registry',method:'list',input:{},data:{capabilities:[]}};
+ const checks=[
+  {name:'zero test requests and zero evidence remain open',ok:verify(req,[],[],policy)===false},
+  {name:'model claim without host request is rejected',ok:verify(req,[id],[],policy)===false},
+  {name:'missing returned payload/hash is rejected',ok:verify(req,[id],[badReturn],policy)===false},
+  {name:'registry listing is not a provider invocation',ok:verify(req,[id],[registry],policy)===false},
+  {name:'provider invocation with request ID, readback and hash is supported',ok:verify(req,[id],[good],policy)===true},
+  {name:'read-only task does not require external execution',ok:verify(req,[id],[registry],{wantsTest:false,noExec:true})===true},
+  {name:'correct deterministic arithmetic is separately computed_verified',ok:computed({quote:'Prüfe folgende Berechnung: 847 × 936 − 28.475.'},'Ergebnis: 764.317')==='computed_verified'},
+  {name:'incorrect arithmetic remains open',ok:computed({quote:'Prüfe folgende Berechnung: 847 × 936 − 28.475.'},'Ergebnis: 764.318')==='open'}
+ ];
+ const finalizeSource=main.code.slice(found.get('finalize').start,found.get('finalize').end);
+ need(finalizeSource.includes('verifiedExecutionEvidence149(r,evidence,obs,pol)')&&finalizeSource.includes("computedStatus149(r,v?.answer)"),'Finalizer does not enforce the tested evidence helpers');
+ const moduleSource=main.code.slice(moduleNode.start,moduleNode.end);
+ need(moduleSource.includes("'computed_verified'")&&moduleSource.includes("['supported','computed_verified'].includes"),'computed_verified is not accepted by closeout accounting');
+ need(checks.every(x=>x.ok),'Open-work evidence tests failed: '+JSON.stringify(checks));
+ return checks;
+}
+
 function selfTest(parse,hash){
  const base='<html><body><script type="module">const Reason68=(()=>{function demo(x){return x+1;}return {demo};})();</script></body></html>';
  const identity={commit:'a'.repeat(40),tree:'b'.repeat(40),blob:'c'.repeat(40),sha256:hash(base)};
@@ -151,6 +187,7 @@ try{
  report.selfTests=selfTest(parse,hash);
  report.studioExecutionTests=selfTestStudioExecution313(parse,original);
  report.capabilityNativesTests=selfTestCapabilityNativesExport(parse,original);
+ report.openWorkEvidenceTests=selfTestOpenWorkEvidence149(parse,original);
  parseAll(original,parse);parse(sw,{ecmaVersion:'latest',sourceType:'script'});
  const version=sw.match(/const CACHE\s*=\s*['"]fidorla-v([^'"]+)['"]/)?.[1];
  need(version&&original.includes('__FIDORLA_VERSION__')&&sw.includes("replaceAll('__FIDORLA_VERSION__', APP_VERSION)"),'HTML/Service Worker version injection mismatch');
