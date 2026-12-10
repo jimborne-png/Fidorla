@@ -1,5 +1,5 @@
 'use strict';
-// Release 2.3.318: Novita AI plus reliable PWA update reload.
+// Release 2.3.318: Civitai model discovery and secure key-vault field.
 
 const CACHE = 'fidorla-v2.3.318';
 const APP_VERSION = CACHE.match(/^fidorla-v(.+)$/)?.[1] || 'unbekannt';
