@@ -1,7 +1,7 @@
 'use strict';
-// Release 2.3.323: Safe credential-pattern detection and technical-text false-positive fix; regression coverage added.
+// Release 2.3.324: Safe credential-pattern detection and technical-text false-positive fix; regression coverage added.
 
-const CACHE = 'fidorla-v2.3.323';
+const CACHE = 'fidorla-v2.3.324';
 const APP_VERSION = CACHE.match(/^fidorla-v(.+)$/)?.[1] || 'unbekannt';
 
 async function versionedHtml(response) {
