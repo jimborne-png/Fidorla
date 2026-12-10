@@ -43,6 +43,26 @@ const rows=[],report={schema:'fidorla-chat-dispatch-tests-1',scope:'Actual extra
   await check('Development routing tries one model per provider before same-provider alternatives',()=>{const rows=[{p:'gemini',m:'gemini-pro'},{p:'gemini',m:'gemini-flash'},{p:'or',m:'llama-3.3-70b-instruct:free'},{p:'or',m:'qwen3:free'},{p:'groq',m:'llama-3.3-70b'}],r=devOrder244.developmentModelOrder(rows,new Map());return r.slice(0,3).map(x=>x.p).sort().join(',')==='gemini,groq,or'&&r.length===5;});
   await check('Development router preserves balanced provider ordering instead of cognition re-sorting',()=>extract('Router','ask').includes('let sequence=(creativeRoute||assessmentDialogue279||developmentRoute)?baseSequence:CognitiveEngine.reorder(baseSequence,cognition);'));
 
+  const safetyNode=ast.body.filter(x=>x.type==='VariableDeclaration').flatMap(x=>x.declarations).filter(d=>d.id.name==='isNonSensitiveWorkText');
+  verify.need(safetyNode.length===1,'Confidentiality guard missing or ambiguous');
+  const safetyEnv={Vault:{redact:x=>String(x).replaceAll('KNOWN_LOCAL_SECRET','[verborgen]')}};
+  vm.createContext(safetyEnv);
+  vm.runInContext(s.main.code.slice(safetyNode[0].start,safetyNode[0].end)+';this.safeWorkText=isNonSensitiveWorkText;',safetyEnv,{timeout:5000});
+  const safeWorkText=safetyEnv.safeWorkText;
+  await check('Confidentiality guard permits neutral technical discussion of API keys, passwords, tokens and private keys',()=>[
+    'Prüfe die API-Key-Integration von Novita und Featherless.',
+    'Die Dokumentation beschreibt Passwörter und Zugangstoken.',
+    'Untersuche Bearer-Authentifizierung und die private-key-Schnittstelle.'
+  ].every(safeWorkText));
+  await check('Confidentiality guard rejects credential-shaped values and provider token formats',()=>[
+    'API-Key: demo_Abcdef1234567890',
+    'Passwort=demo-secret-value-123',
+    'Authorization: Bearer abcdefghijklmnop1234',
+    '-----BEGIN PRIVATE KEY-----',
+    'nvapi-1234567890abcdef',
+    'ghp_1234567890abcdefghijklmnopqrst'
+  ].every(x=>!safeWorkText(x)));
+  await check('Confidentiality guard still rejects values redacted from the local vault',()=>!safeWorkText('KNOWN_LOCAL_SECRET'));
   const localNode267=ast.body.filter(x=>x.type==='VariableDeclaration').find(x=>x.declarations.some(d=>d.id.name==='LocalLanguage267'));
   verify.need(!!localNode267,'Local language reserve missing');
   const stored267=new Map(),env267={isNonSensitiveWorkText:x=>typeof x==='string'&&!/passwort/i.test(x),Vault:{redact:x=>x},FidorlaProjects:{id:()=> 'p'},assertProjectActive265:(signal,p)=>{if(p!=='p')throw Error('project');},sha256Text:async x=>hash(x),Storage:{get:async(_,id)=>({value:stored267.get(id)}),put:async(_,row)=>stored267.set(row.id,JSON.parse(JSON.stringify(row.value)))}};vm.createContext(env267);vm.runInContext(s.main.code.slice(localNode267.start,localNode267.end)+';this.reserve=LocalLanguage267;',env267,{timeout:5000});const reserve267=env267.reserve;
