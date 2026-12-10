@@ -1,7 +1,7 @@
 'use strict';
-// Release 2.3.322: Open-work evidence gate and computed verification. Featherless rotation fix, provider verification status and Civitai API boundary.
+// Release 2.3.323: Safe credential-pattern detection and technical-text false-positive fix; regression coverage added.
 
-const CACHE = 'fidorla-v2.3.322';
+const CACHE = 'fidorla-v2.3.323';
 const APP_VERSION = CACHE.match(/^fidorla-v(.+)$/)?.[1] || 'unbekannt';
 
 async function versionedHtml(response) {
