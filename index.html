@@ -10172,7 +10172,7 @@ const OpenWork305=(()=>{
   return finalIssue?{issue:finalIssue}:{issue:null,plan,added:coverage.added,binding:'model-verbatim'};
  }
  function allGates149(gates){return Object.entries(gates).every(([k,value])=>(k==='requiredTestReadBack'&&value===null)||Boolean(value));}
- function openRequirements149(requirements){return !requirements.length?'nicht ermittelt (keine bestätigte Planung)':requirements.filter(r=>r.status!=='supported').map(r=>r.id).join(', ')||'keine auf Modellebene';}
+ function openRequirements149(requirements){return !requirements.length?'nicht ermittelt (keine bestätigte Planung)':requirements.filter(r=>!['supported','computed_verified'].includes(r.status)).map(r=>r.id).join(', ')||'keine auf Modellebene';}
  function comparisonAction148(v){
   return keys(v,['action','toolId','method','donorToolId','principle','when','limit','evidence','reason','testInputs'])&&(!own(v,'testInputs')||Array.isArray(v.testInputs)&&v.testInputs.length===2&&new Set(v.testInputs).size===2&&v.testInputs.every(t=>typeof t==='string'&&t.length<=500))&&v.action==='compare'&&['toolId','method','donorToolId','principle','when','limit','reason'].every(k=>typeof v[k]==='string'&&v[k].trim()&&v[k].length<=(['toolId','donorToolId','method'].includes(k)?180:700))&&v.toolId!==v.donorToolId&&Array.isArray(v.evidence)&&v.evidence.length>0&&v.evidence.length<=8&&new Set(v.evidence).size===v.evidence.length&&v.evidence.every(z=>typeof z==='string'&&z.length<=180);
  }
@@ -10183,7 +10183,7 @@ const OpenWork305=(()=>{
   if(v.action!=='finish'||!keys(v,['action','answer','requirements','lesson']))return false;
   if(typeof v.answer!=='string'||!v.answer.trim()||v.answer.length>6500||!Array.isArray(v.requirements)||v.requirements.length!==reqs.length)return false;
   const ids=new Set(reqs.map(x=>x.id));if(new Set(v.requirements.map(x=>x?.id)).size!==ids.size)return false;
-  if(!v.requirements.every(x=>keys(x,['id','status','evidence','note'])&&ids.has(x.id)&&['supported','open','blocked','not_met'].includes(x.status)&&Array.isArray(x.evidence)&&x.evidence.length<=10&&x.evidence.every(z=>typeof z==='string'&&z.length<=180)&&typeof x.note==='string'&&x.note.length<=700))return false;
+  if(!v.requirements.every(x=>keys(x,['id','status','evidence','note'])&&ids.has(x.id)&&['supported','computed_verified','open','blocked','not_met'].includes(x.status)&&Array.isArray(x.evidence)&&x.evidence.length<=10&&x.evidence.every(z=>typeof z==='string'&&z.length<=180)&&typeof x.note==='string'&&x.note.length<=700))return false;
   return v.lesson===null||keys(v.lesson,['principle','when','limit','evidence'])&&['principle','when','limit'].every(k=>typeof v.lesson[k]==='string'&&v.lesson[k].trim()&&v.lesson[k].length<=700)&&Array.isArray(v.lesson.evidence)&&v.lesson.evidence.length<=8&&v.lesson.evidence.every(z=>typeof z==='string');
  }
  const stable=x=>Array.isArray(x)?x.map(stable):plain(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,stable(x[k])])):x;
@@ -11242,6 +11242,31 @@ const OpenWork305=(()=>{
  const options=audit.options.flatMap(a=>a.toolId==='host:tools'&&a.method==='inspect'&&tried(a)?[{...a,method:'inspect_source'}]:[a]);
  return options.filter(a=>!tried(a));
 }
+ function providerAction149(a){
+  if(!a||typeof a!=='object')return false;
+  const tool=String(a.toolId||''),method=String(a.method||'');
+  if(['host:registry','host:tools','host:memory','host:source','host:assets'].includes(tool)||/^(?:list|read|search|inspect|inventory)$/iu.test(method))return false;
+  let payload='';try{payload=JSON.stringify([a.reason||'',a.input||{},a.data||{}]);}catch{return false;}
+  return /novita|featherless(?:\.ai)?|civitai/iu.test(tool+' '+method+' '+payload);
+ }
+ function verifiedExecutionEvidence149(requirement,evidence,observations,pol){
+  const text=String(requirement?.quote||'')+' '+String(requirement?.criterion||'');
+  const required=!!pol?.wantsTest&&!pol?.noExec&&/(?:funktionstest|funktionsaufruf|api[- ]?anfrage|anfrage[\s\S]{0,100}(?:anbieter|api|modellrotation)|(?:anbieter|modellrotation)[\s\S]{0,100}(?:anfrage|aufruf|ausführ)|bestätigte[rn]?\s+ausführung|tatsächlich\s+verwendeten\s+anbieter)/iu.test(text);
+  if(!required)return true;
+  if(!Array.isArray(evidence)||!Array.isArray(observations))return false;
+  return evidence.some(id=>observations.some(o=>o.evidenceId===id&&o.origin==='model-call'&&o.status==='returned'&&o.dataIncluded===true&&typeof o.requestId==='string'&&o.requestId===id&&/^[a-f0-9]{64}$/u.test(o.resultHash||'')&&o.testReadbackVerified===true&&providerAction149(o)));
+ }
+ function computedStatus149(requirement,answer){
+  const text=String(requirement?.quote||'')+' '+String(requirement?.criterion||'');
+  if(!/(?:berechn|rechen|arithmetik|prüfe\s+folgende\s+berechnung)/iu.test(text))return null;
+  const m=/(\d[\d.]*)\s*[×*x]\s*(\d[\d.]*)\s*[−–-]\s*(\d[\d.]*)/iu.exec(text);
+  if(!m)return null;
+  try{
+   const value=BigInt(m[1].replace(/\./g,''))*BigInt(m[2].replace(/\./g,''))-BigInt(m[3].replace(/\./g,''));
+   const tokens=[...String(answer??'').matchAll(/(?:^|[^\d])(\d{1,3}(?:[., ]\d{3})+|\d+)(?!\d)/gu)].map(x=>x[1].replace(/[., ]/g,''));
+   return tokens.includes(value.toString())?'computed_verified':'open';
+  }catch{return 'open';}
+ }
  function finalize(v,reqs,obs,pol,review=null,comparison=null,real=null,realComparison=null,originalRequest='',controlled=null){
   const audit229=toolAuditCoverage229(originalRequest,obs);
   const reference=!review&&!pol.modelComparison&&pol.wantsTest&&!pol.noExec?referenceBinding140(originalRequest,obs):null,referenceTest=referenceTest140(reference,obs);
@@ -11269,7 +11294,7 @@ const OpenWork305=(()=>{
    const x=v?.requirements?.find(y=>y.id===r.id);const cited=(x?.evidence||[]).map(canonical),evidence=[...new Set(cited.filter(z=>received.has(z)))];
    const invalid=cited.some(z=>!received.has(z));
     if(artifactScope188&&artifactIssue188&&/(?:synthetische\s+Eingabezeilen|dritten\s+möglichen\s+Antwortstatus|Referenzentscheidungen|beiden\s+historischen\s+JSON[- ]Antwortformaten)/iu.test(r.quote))return {...r,status:'open',evidence,note:'Synthetisches Ergebnis nicht bestätigt: '+artifactIssue188+' Historische RequestID ersetzt das fehlende Ergebnis nicht.'};
-   const state=x?.status==='supported'&&(!evidence.length||invalid)?'open':x?.status||'open';
+   const computed=computedStatus149(r,v?.answer);const executionEvidence=verifiedExecutionEvidence149(r,evidence,obs,pol);const state=computed==='computed_verified'?'computed_verified':computed==='open'||x?.status==='supported'&&(!evidence.length||invalid||!executionEvidence)?'open':x?.status||'open';
    if(audit229&&/Werkzeug|Entwicklungsstand|Prüfungen|Prüfnachweise|Qualitätsnachweise|gespeicherte[n]? Nachweise/iu.test(r.quote)&&audit229.missing.length)return {...r,status:state==='supported'?'open':state,evidence,note:'Bestandsprüfung nicht vollständig nachgewiesen. '+audit229.missing.join(' ')};
    if(comparisonPending194&&comparisonRequirement194(r.quote))return {...r,status:'open',evidence,note:'Der angeforderte kontrollierte A/A/B-Methodenvergleich ist nicht als tatsächliche Messung nachgewiesen. Lese-Rückgaben, Fallplanung und gewöhnliche Werkzeugtests ersetzen weder Vergleich noch Transfernachweis.'};
    const historicVersions193=!review&&pol.noExec?historicalWorkVersions193(r.quote):[];
@@ -11329,7 +11354,7 @@ const OpenWork305=(()=>{
    if(!review&&state==='supported'&&/tatsächlich\p{L}*\s+(?:Funktions)?quellcode\p{L}*/iu.test(r.quote)&&!obs.some(o=>o.toolId==='host:tools'&&o.method==='inspect_source'&&o.status==='returned'&&o.dataIncluded&&evidence.includes(o.evidenceId)&&o.sourceApproved===true&&(!referenceTest||o.data?.id===referenceTest.toolId&&o.data?.version===referenceTest.version&&o.data?.sourceHash===referenceTest.sourceHash)&&typeof o.data?.functionSource==='string'&&o.data.functionSource.trim()))return {...r,status:'open',evidence,note:'Nur Werkzeugmetadaten oder beobachtete Ausgaben belegt; tatsächlicher Funktionsquelltext erfordert separate Freigabe. Keine vollständige Quellcodeprüfung behauptet.'};
    return {...r,status:state,evidence,note:invalid?'Mindestens eine behauptete Evidenz-ID fehlt. '+(x?.note||''):state==='supported'?'Modellbewertung mit vorhandener RequestID; inhaltliche Tragfähigkeit nicht unabhängig geprüft. '+(x?.note||''):x?.note||'Keine bestätigte Abschlussbewertung.'};
   });
-  const gates={...(pol.revisionComparison?{verifiedRevisionSourceReads:!!prepared||actionable}:{actualModelSelectedRead:actionable}),requiredTestReadBack:(pol.wantsTest||directComparison194)?tested:null,...(directComparison194?{requiredControlledMethodComparison:!comparisonPending194}:{}),...(pol.revisionComparison?{allRequirementsSupported:requirements.length>0&&requirements.every(x=>x.status==='supported'),modelCloseoutConfirmed:!!revisionReview}:{allModelRequirementsSupported:!!v&&requirements.length>0&&requirements.every(x=>x.status==='supported')}),...(needsFollowup?{separateNewTestReadBack:!!followup,followupExpectationsMet:followup?.passed===true}:{}),...(reference?{originalReferenceBound:reference.state==='bound',originalMetricAsserted:!!referenceTest}:{}),...(pol.expectationComparison?{controlledSyntheticAAB:comparison?.state==='comparable',independentRealTransfer:!!realMeasured,controlledReceiverAAB:!!realCompared}:{}),...(!review&&pol.modelComparison?{controlledModelAAB:!!controlledMeasured,...(pol.revisionComparison?{historicalComparisonRead:obs.some(o=>o.origin==='local-history'&&o.status==='returned'&&o.dataIncluded),modelSelectedFreshCases:!!controlledMeasured&&Array.isArray(controlled?.testInputs)&&controlled.testInputs.length===2&&controlled.receiver.rows.every(r=>controlled.testInputs.includes(r.input?.text))}: {})}: {})};
+  const gates={...(pol.revisionComparison?{verifiedRevisionSourceReads:!!prepared||actionable}:{actualModelSelectedRead:actionable}),requiredTestReadBack:(pol.wantsTest||directComparison194)?tested:null,...(directComparison194?{requiredControlledMethodComparison:!comparisonPending194}:{}),...(pol.revisionComparison?{allRequirementsSupported:requirements.length>0&&requirements.every(x=>x.status==='supported'),modelCloseoutConfirmed:!!revisionReview}:{allModelRequirementsSupported:!!v&&requirements.length>0&&requirements.every(x=>['supported','computed_verified'].includes(x.status))}),...(needsFollowup?{separateNewTestReadBack:!!followup,followupExpectationsMet:followup?.passed===true}:{}),...(reference?{originalReferenceBound:reference.state==='bound',originalMetricAsserted:!!referenceTest}:{}),...(pol.expectationComparison?{controlledSyntheticAAB:comparison?.state==='comparable',independentRealTransfer:!!realMeasured,controlledReceiverAAB:!!realCompared}:{}),...(!review&&pol.modelComparison?{controlledModelAAB:!!controlledMeasured,...(pol.revisionComparison?{historicalComparisonRead:obs.some(o=>o.origin==='local-history'&&o.status==='returned'&&o.dataIncluded),modelSelectedFreshCases:!!controlledMeasured&&Array.isArray(controlled?.testInputs)&&controlled.testInputs.length===2&&controlled.receiver.rows.every(r=>controlled.testInputs.includes(r.input?.text))}: {})}: {})};
   if(audit229)gates.toolAuditCoverageVerified=audit229.missing.length===0;
   if(pol.freshReference){gates.freshTestReadBack=obs.some(x=>x.origin==='model-call'&&!x.reusedFrom&&x.status==='returned'&&x.testReadbackVerified===true);gates.freshArchitectureComparison=false;}
   if(artifactScope188)gates.syntheticRevisionArtifactsVerified=!artifactIssue188;
@@ -12094,17 +12119,19 @@ const OpenWork305=(()=>{
     }
     const key=actionKey(a),issue=(!verifiedExpectationReview&&pol.modelComparison&&a.toolId==='host:quality'&&a.method==='check_tool'?'Kontrollierter A/A/B-Auftrag: separate compare-Aktion mit eigener Hypothese und bestätigten Referenzen wählen; check_tool misst keine Lernwirkung.':null)||(verifiedExpectationReview&&a.toolId==='host:quality'&&a.method==='check_tool'&&a.input?.toolId===verifiedExpectationReview.toolId?'Geberwerkzeug ausgeschlossen; anderes registriertes Werkzeug erforderlich.':null)||(localUse293&&!a.toolId.startsWith('host:')?directRouteIssue141(a,targets,rec.observations,true):allowed(a,caps,targets,pol,rec.observations,sourceRequested144(input)))||(!verifiedExpectationReview&&!pol.modelComparison&&followupRequired139(input)?continuationIssue145(a,pending,rec.observations):null)||(!verifiedExpectationReview&&a.toolId==='host:quality'&&a.method==='check_tool'?asciiPreflight144(a,rec.observations,referenceBinding140(input,rec.observations),input):null)||(refIntent&&a.toolId==='host:quality'&&a.method==='check_tool'?referenceFirstBatchIssue141(referenceBinding140(input,rec.observations),a.input.tests,hasVerifiedTest(rec.observations)):null)|| (attempted.has(key)?'Identische Aktion bereits versucht; andere Methode oder andere begründete Eingabe erforderlich.':null)|| (calls>=maxCalls?'Host-Aufrufbudget erreicht.':null);
     if(issue){if(a.toolId==='host:memory'&&a.method==='chat_read'&&(a.input.limit??1)>2)lastBlockedFinish144=null;rec.observations.push({origin:'model-call',toolId:a.toolId,method:a.method,input:a.input,status:'blocked',reason:issue,dataIncluded:false,...(a.toolId==='host:quality'&&a.method==='check_tool'?{testPurpose:clean(a.reason).slice(0,700)}:{})});continue;}
-    const testing=a.toolId==='host:quality'&&a.method==='check_tool';
-    if(testing&&(tests>=maxTests||calls+2>maxCalls)){rec.observations.push({origin:'model-call',toolId:a.toolId,method:a.method,status:'blocked',reason:'Testbudget oder erforderlicher Rückleseplatz fehlt.',dataIncluded:false});continue;}
+    const providerTesting=providerAction149(a),qualityTesting=a.toolId==='host:quality'&&a.method==='check_tool',testing=providerTesting||qualityTesting;
+    if(testing&&(tests>=maxTests||calls+(providerTesting?1:2)>maxCalls)){rec.observations.push({origin:'model-call',toolId:a.toolId,method:a.method,status:'blocked',reason:'Testbudget oder erforderlicher Rückleseplatz fehlt.',dataIncluded:false});continue;}
     attempted.add(key);calls++;if(testing)testRequests++;
     const o=await call(a);guard();
     if(localUse293&&!a.toolId.startsWith('host:')&&o.status==='failed'&&/freigegeben|abgelehnt|abgebrochen|zustimmung/iu.test(o.reason||'')){reason='Lokaler Werkzeugaufruf nicht freigegeben oder abgebrochen; keine erneute Freigabe.';break;}
     if(next.recoveryTransport)o.recoveryTransport=next.recoveryTransport;
     if(testing){
-     // Only explicitly known pre-execution failures can release test budget. Unknown failure remains charged.
      if(o.status==='failed'&&preflightOnly(o.reason)){o.preflightRejected=true;o.reason+=' · Vor Ausführung abgewiesen; kein Testgruppenverbrauch.';}
      else tests++;
-     if(o.status==='returned'&&o.dataIncluded&&typeof o.data?.id==='string'){
+     if(providerTesting){
+      o.testReadbackVerified=o.status==='returned'&&o.dataIncluded===true&&typeof o.requestId==='string'&&o.requestId===o.evidenceId&&/^[a-f0-9]{64}$/u.test(o.resultHash||'')&&providerAction149(o);
+      if(!o.testReadbackVerified)o.reason='Externe Anbieteranfrage oder hashgebundene Rückgabe nicht vollständig bestätigt.';
+     }else if(o.status==='returned'&&o.dataIncluded&&typeof o.data?.id==='string'){
       calls++;const back=await call({toolId:'host:quality',method:'read',input:{id:o.data.id}},'host-verification');
       o.testReadbackVerified=back.status==='returned'&&back.dataIncluded&&testVerified(o.data,back.data);o.verificationEvidenceId=back.evidenceId;guard();
       if(!o.testReadbackVerified)o.reason='Testausführung oder unabhängige Rücklesezuordnung nicht vollständig bestätigt.';
