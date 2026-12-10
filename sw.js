@@ -1,7 +1,7 @@
 'use strict';
-// Release 2.3.316: Novita AI plus reliable PWA update reload.
+// Release 2.3.317: Novita AI plus reliable PWA update reload.
 
-const CACHE = 'fidorla-v2.3.316';
+const CACHE = 'fidorla-v2.3.317';
 const APP_VERSION = CACHE.match(/^fidorla-v(.+)$/)?.[1] || 'unbekannt';
 
 async function versionedHtml(response) {
