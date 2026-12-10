@@ -84,9 +84,9 @@ function selfTestCapabilityNativesExport(parse,html){
  need(moduleStart>=0&&moduleEnd>moduleStart,'Capability212 module boundaries missing');
  const body=code.slice(moduleStart,moduleEnd+4);
  need(/function\s+natives\s*\(/.test(body),'Capability212.natives implementation missing');
- const exported=/return\\s*\\{[^}]*\\bnatives\\b[^}]*\\}/s.test(body);
+ const exported=/return\s*\{[^}]*\bnatives\b[^}]*\}/s.test(body);
  need(exported,'Capability212.natives exists internally but is not exported');
- need(/studioCapabilities\\s*:\\s*Capability212\\.natives\\s*\\(\\)/.test(code),'Studio capability consumer missing');
+ need(/studioCapabilities\s*:\s*Capability212\.natives\s*\(\)/.test(code),'Studio capability consumer missing');
  return ['natives implementation exists','natives is exported from Capability212','studio capability consumer resolves exported API'];
 }
 
