@@ -137,6 +137,7 @@ function selfTestOpenWorkEvidence149(parse,html){
  need(Object.values(finalizeChecks).every(Boolean),'Finalizer does not enforce the tested evidence helpers: '+JSON.stringify(finalizeChecks));
  const moduleSource=main.code.slice(moduleNode.start,moduleNode.end);
  need(moduleSource.includes("'computed_verified'")&&moduleSource.includes("['supported','computed_verified'].includes"),'computed_verified is not accepted by closeout accounting');
+ need(moduleSource.includes("providerTesting=!qualityTesting&&providerAction149(a)"),'Provider detection must not bypass quality-report readback');
  need(checks.every(x=>x.ok),'Open-work evidence tests failed: '+JSON.stringify(checks));
  return checks;
 }
