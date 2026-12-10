@@ -842,7 +842,7 @@ function scalarFromTool260(html,name){
  const {found,diagnostics}=scanToolFunctions246(new DOMParser().parseFromString(html,'text/html'));
  const matches=found.get(name)||[];return diagnostics.complete&&matches.length===1?scalarReference260(matches[0],name):null;
 }
-const isNonSensitiveWorkText=x=>typeof x==='string'&&Vault.redact(x)===x&&!/passwort|api[ -]?(?:key|schlüssel)|zugangstoken|private key|bearer\s+|\b(?:sk-or-v1-|hf_)[\w-]+|\b(?:sk-|AIza)[\w-]{12,}/iu.test(x);
+const isNonSensitiveWorkText=x=>typeof x==='string'&&Vault.redact(x)===x&&!/(?:\bsk-or-v1-[A-Za-z0-9_-]{16,}\b|\bhf_[A-Za-z0-9]{20,}\b|\b(?:sk|rk)-[A-Za-z0-9_-]{20,}\b|\bAIza[0-9A-Za-z_-]{30,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b|\bgh[pousr]_[A-Za-z0-9]{20,}\b|\bglpat-[A-Za-z0-9_-]{20,}\b|\bxox[baprs]-[A-Za-z0-9-]{10,}\b|\bAKIA[0-9A-Z]{16}\b|\bBearer\s+[A-Za-z0-9._~+\/-]{16,}=*\b)/iu.test(x);
 const shell='<!doctype html>\n'+document.documentElement.outerHTML;
 // Preserve the parser-created script text directly; do not reconstruct it from serialized HTML.
 const loadedMainModule316=(()=>{const rows=[...document.querySelectorAll('script[type="module"]')].filter(s=>s.textContent.includes('const StudioDevelopment79=')&&s.textContent.includes('const Studios='));return rows.length===1?rows[0].textContent:null;})();
