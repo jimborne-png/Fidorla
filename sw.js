@@ -1,7 +1,7 @@
 'use strict';
-// Release 2.3.318: Civitai model discovery and secure key-vault field.
+// Release 2.3.319: Civitai model discovery and secure key-vault field.
 
-const CACHE = 'fidorla-v2.3.318';
+const CACHE = 'fidorla-v2.3.319';
 const APP_VERSION = CACHE.match(/^fidorla-v(.+)$/)?.[1] || 'unbekannt';
 
 async function versionedHtml(response) {
