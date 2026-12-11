@@ -1,7 +1,7 @@
 'use strict';
-// Release 2.3.325: Atomic shell installation cleanup; preserve the active offline cache when an update fails.
+// Release 2.3.326: Atomic shell installation cleanup; preserve the active offline cache when an update fails.
 
-const CACHE = 'fidorla-v2.3.325';
+const CACHE = 'fidorla-v2.3.326';
 const APP_VERSION = CACHE.match(/^fidorla-v(.+)$/)?.[1] || 'unbekannt';
 
 async function versionedHtml(response) {
