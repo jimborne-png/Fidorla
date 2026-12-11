@@ -1,7 +1,7 @@
 'use strict';
-// Release 2.3.324: Safe credential-pattern detection and technical-text false-positive fix; regression coverage added.
+// Release 2.3.333: Time-bounded model rotation. Previous release 2.3.332: Expanded free-model router and refusal failover. Previous release 2.3.331: Budget fallback consent correction. Previous release 2.3.330: Recursive GitHub inventory; previous release: Evidence Journal V1 failure-stop correction; Atomic shell installation cleanup; preserve the active offline cache when an update fails.
 
-const CACHE = 'fidorla-v2.3.324';
+const CACHE = 'fidorla-v2.3.333';
 const APP_VERSION = CACHE.match(/^fidorla-v(.+)$/)?.[1] || 'unbekannt';
 
 async function versionedHtml(response) {
@@ -24,18 +24,26 @@ const LANGUAGE_CACHE = 'fidorla-language-runtime-267';
 const LANGUAGE_CDN = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/';
 
 self.addEventListener('install', event => event.waitUntil((async () => {
-    const r = await fetch(SHELL, {cache: 'reload'});
-    if (!r.ok || !(r.headers.get('content-type') || '').includes('text/html'))
-        throw Error('HTML nicht verfügbar');
+    try {
+        const r = await fetch(SHELL, {cache: 'reload'});
+        if (!r.ok || !(r.headers.get('content-type') || '').includes('text/html'))
+            throw Error('HTML nicht verfügbar');
 
-    const image = await fetch(BACKGROUND, {cache: 'reload'});
-    if (!image.ok || !(image.headers.get('content-type') || '').includes('image/webp'))
-        throw Error('Hintergrundbild nicht verfügbar');
-    const cache = await caches.open(CACHE);
-    const versionedShell = await versionedHtml(r);
-    await cache.put(SHELL, versionedShell.clone());
-    await cache.put(BACKGROUND, image);
-    await self.skipWaiting();
+        const image = await fetch(BACKGROUND, {cache: 'reload'});
+        if (!image.ok || !(image.headers.get('content-type') || '').includes('image/webp'))
+            throw Error('Hintergrundbild nicht verfügbar');
+
+        const cache = await caches.open(CACHE);
+        const versionedShell = await versionedHtml(r);
+        await cache.put(SHELL, versionedShell.clone());
+        await cache.put(BACKGROUND, image);
+        await self.skipWaiting();
+    } catch (error) {
+        // Never leave a partial candidate shell behind; the currently active
+        // worker and its cache remain untouched when installation fails.
+        await caches.delete(CACHE).catch(() => {});
+        throw error;
+    }
 })()));
 
 self.addEventListener('activate', event => event.waitUntil((async () => {
