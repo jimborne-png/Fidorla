@@ -9393,7 +9393,7 @@ const EvidenceCycle300=(()=>{
  function sourceAction(a,ground,observations){
 	const refs=sourceRefs(observations),offset=a.offset??0;
 	if(a.kind==='source_inventory'&&a.term==='inventory')return {method:'inventory',input:{offset,limit:a.limit??8}};
-	if(a.kind==='source_search'&&a.term.length>=2&&a.term.length<=120&&ground.toLowerCase().includes(a.term.toLowerCase()))return {method:'search',input:{query:a.term,offset,limit:a.limit??8}};
+	if(a.kind==='source_search'&&a.term.length>=2&&a.term.length<=120&&(/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(a.term)||ground.toLowerCase().includes(a.term.toLowerCase())))return {method:'search',input:{query:a.term,offset,limit:a.limit??8}};
 	if(a.kind==='source_inspect'&&refs.has(a.term))return {method:'inspect',input:{id:a.term}};
 	if(a.kind==='source_read'&&refs.has(a.term)&&offset<refs.get(a.term).chars)return {method:'read',input:{id:a.term,offset,limit:a.limit??3000}};
 	return null;
@@ -9417,6 +9417,7 @@ const EvidenceCycle300=(()=>{
 	 return {code,reason:({TERM_LENGTH:'Suchbegriff muss 2–80 Zeichen umfassen.',TERM_SENSITIVE:'Suchbegriff möglicherweise vertraulich; keine Übertragung.',TERM_NUMBER_GUARD:'Datenschutzregel sperrt Folgen ab fünf Ziffern, auch öffentliche Normnummern. Keine externe Anfrage. Wähle einen anderen öffentlichen Fachbegriff ohne Nummernfolge.',TERM_FORMAT:'Suchbegriff enthält unzulässige Zeichen.',TERM_NOT_GROUNDED:'Suchphrase steht nicht zusammenhängend im bereitgestellten Quelltext. Externe Anfrage nicht gestartet.'})[code]||'Suchbegriff ungültig.',alternatives:code==='TERM_NOT_GROUNDED'?AdaptiveKnowledge.alternatives(a.term,ground):[]};
 	}
 	if(a.kind==='local_check'&&!allowed(a,ground,p,observations))return {code:'LOCAL_CHECK_INVALID',reason:'Lokaler Rechenvertrag oder Fall-ID/Fachbegriff nicht im Prüfgegenstand belegt.'};
+	if(a.kind.startsWith('source_')&&!allowed(a,ground,p,observations))return {code:'LOCAL_REFERENCE_INVALID',reason:'Quellaktion ungültig: Suchsymbol oder aktuelle Quell-ID aus diesem Arbeitszyklus und gültigen Offset verwenden.'};
 	if(!allowed(a,ground,p,observations))return {code:'LOCAL_REFERENCE_INVALID',reason:'Lokale Referenz nicht im freigegebenen Kontext belegt oder nicht projektgebunden. Bei Prüfnachweisen vollständige belegte ID im Projekt verwenden; das Quellcode-Register liefert keine Prüfbericht-IDs.'};
 	return null;
  }
