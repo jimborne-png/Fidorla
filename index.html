@@ -1708,7 +1708,7 @@ const HTMLStudio=(()=>{
   restore.disabled=true;originalDownload.disabled=true;
   btn(actions,'Arbeitskopie herunterladen',async()=>{
    await flush();const name=(title.value||'Fidorla-HTML').replace(/[^\p{L}\p{N}_-]/gu,'_');
-   download(editor.value+'.'.slice(0,0),name+'.html','text/html;charset=utf-8');
+   download(editor.value,name+'.html','text/html;charset=utf-8');
   });
   btn(actions,'Neue HTML-Datei',async()=>{
    await flush();
@@ -1732,9 +1732,6 @@ const HTMLStudio=(()=>{
   };
   select.onchange=async()=>{const work=(await docs()).find(x=>x.id===select.value);if(work)await load(work).catch(e=>info.textContent=e.message)};
   title.oninput=editor.oninput=()=>{updateCount();schedule()};
-  window.addEventListener('pagehide',stop,{once:true});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)flush().catch(()=>{})});
-  $('toolDialog').addEventListener('close',stop,{once:true});
   const rows=await refresh();
   const pointer=(await Storage.get('assets','htmlStudio:active'))?.data?.id;
   let work=rows.find(x=>x.id===pointer)||rows[0];
@@ -1743,6 +1740,9 @@ const HTMLStudio=(()=>{
   FidorlaProjects.mount(root);
   if(!$('toolDialog').open)$('toolDialog').showModal();
  }
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)flush().catch(()=>{})});
+ window.addEventListener('pagehide',stop);
+ $('toolDialog').addEventListener('close',stop);
  return {open,stop};
 })();
 
