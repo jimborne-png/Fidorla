@@ -1,7 +1,7 @@
 'use strict';
-// Release 2.3.327: Evidence Journal V1; Atomic shell installation cleanup; preserve the active offline cache when an update fails.
+// Release 2.3.328: Evidence Journal V1 failure-stop correction; Atomic shell installation cleanup; preserve the active offline cache when an update fails.
 
-const CACHE = 'fidorla-v2.3.327';
+const CACHE = 'fidorla-v2.3.328';
 const APP_VERSION = CACHE.match(/^fidorla-v(.+)$/)?.[1] || 'unbekannt';
 
 async function versionedHtml(response) {
