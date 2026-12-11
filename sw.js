@@ -1,7 +1,7 @@
 'use strict';
-// Release 2.3.337: HTML asset discovery and paged reading. Previous release 2.3.336: Local source discovery correction. Previous release 2.3.335: Explicit tool development routing and read-only review safeguards. Previous release 2.3.333: Time-bounded model rotation. Previous release 2.3.332: Expanded free-model router and refusal failover. Previous release 2.3.331: Budget fallback consent correction. Previous release 2.3.330: Recursive GitHub inventory; previous release: Evidence Journal V1 failure-stop correction; Atomic shell installation cleanup; preserve the active offline cache when an update fails.
+// Release 2.3.338: Resilient navigation cache writes and server-error fallback. Previous release 2.3.337: HTML asset discovery and paged reading. Previous release 2.3.336: Local source discovery correction. Previous release 2.3.335: Explicit tool development routing and read-only review safeguards. Previous release 2.3.333: Time-bounded model rotation. Previous release 2.3.332: Expanded free-model router and refusal failover. Previous release 2.3.331: Budget fallback consent correction. Previous release 2.3.330: Recursive GitHub inventory; previous release: Evidence Journal V1 failure-stop correction; Atomic shell installation cleanup; preserve the active offline cache when an update fails.
 
-const CACHE = 'fidorla-v2.3.337';
+const CACHE = 'fidorla-v2.3.338';
 const APP_VERSION = CACHE.match(/^fidorla-v(.+)$/)?.[1] || 'unbekannt';
 
 async function versionedHtml(response) {
@@ -106,10 +106,16 @@ self.addEventListener('fetch', event => {
             if (response.ok &&
                 (response.headers.get('content-type') || '').includes('text/html')) {
                 const versioned = await versionedHtml(response);
-                await cache.put(SHELL, versioned.clone());
+                // A quota or cache write failure must not discard a valid network response.
+                await cache.put(SHELL, versioned.clone()).catch(error => console.warn('Fidorla shell cache write failed', error));
                 return versioned;
             }
 
+            // Prefer the last valid shell during transient server failures.
+            if (response.status >= 500) {
+                const previous = await cache.match(SHELL);
+                if (previous) return previous;
+            }
             return response;
         } catch (e) {
             const previous = await cache.match(SHELL);
