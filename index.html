@@ -9413,8 +9413,11 @@ const EvidenceCycle300=(()=>{
 	for(const o of observations){if(o.status!=='returned'||!o.kind.startsWith('source')||!o.data)continue;const d=o.data;add(d);for(const x of d.items||[])add(x);for(const x of d.sections||[])add(x);for(const c of d.checks||[])for(const x of c.matches||[])add(x);}
 	return found;
  }
- function sourceAction(a,ground,observations){
+ function sourceAction(a,ground,observations=[]){
+	if(!a||typeof a.term!=='string')return null;
+	a={...a,term:a.term.trim()};
 	const refs=sourceRefs(observations),offset=a.offset??0;
+	if(!Number.isSafeInteger(offset)||offset<0)return null;
 	if(a.kind==='source_inventory'&&a.term==='inventory')return {method:'inventory',input:{offset,limit:a.limit??8}};
 	if(a.kind==='source_search'&&a.term.length>=2&&a.term.length<=120&&(/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(a.term)||ground.toLowerCase().includes(a.term.toLowerCase())))return {method:'search',input:{query:a.term,offset,limit:a.limit??8}};
 	if(a.kind==='source_inspect'&&refs.has(a.term))return {method:'inspect',input:{id:a.term}};
@@ -9422,8 +9425,10 @@ const EvidenceCycle300=(()=>{
 	return null;
  }
  function allowed(a,ground,p,observations=[]){
-	if(!a||typeof a.term!=='string'||!isNonSensitiveWorkText(a.term))return false;
+	if(!a||typeof a.kind!=='string'||typeof a.term!=='string')return false;
 	const term=a.term.trim();
+	if(['source_inspect','source_read'].includes(a.kind))return !!sourceAction({...a,term},ground,observations);
+	if(!isNonSensitiveWorkText(term))return false;
 	if(a.kind==='local_check')return LocalReference254.grounded({...a,term},ground)&&isNonSensitiveWorkText(JSON.stringify(a.input));
 	if(a.kind==='research')return AdaptiveKnowledge.validTerm(term,ground);
 	if(a.kind==='receipt')return ids(ground).includes(term)&&term.split(':')[1]===p;
