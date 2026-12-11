@@ -4796,10 +4796,20 @@ const GitHub196=(()=>{
  async function entries(commit,signal){
 	commit=sha(commit);const c=await json('/git/commits/'+commit,signal);
 	if(sha(c.sha)!==commit)throw Error('GitHub: Commitidentität nicht bestätigt.');
-	const tree=sha(c.tree?.sha),r=await json('/git/trees/'+tree,signal);
-	if(sha(r.sha)!==tree)throw Error('GitHub: Treeidentität nicht bestätigt.');
-	if(r.truncated!==false||!Array.isArray(r.tree))throw Error('GitHub: Dateiliste nicht vollständig bestätigt.');
-	return {tree:sha(r.sha),rows:r.tree.map(e=>{if(typeof e.path!=='string'||!['blob','tree','commit'].includes(e.type))throw Error('GitHub: ungültiger Baumeintrag.');return {path:e.path,type:e.type,blob:e.type==='blob'?sha(e.sha):null,bytes:Number.isSafeInteger(e.size)?e.size:null};})};
+	const tree=sha(c.tree?.sha),rows=[],seen=new Set();
+	async function walk(id,prefix,depth){
+	 gate(signal);if(depth>64)throw Error('GitHub: Baumtiefe überschreitet Sicherheitsbudget.');
+	 const r=await json('/git/trees/'+id,signal);
+	 if(sha(r.sha)!==id||r.truncated!==false||!Array.isArray(r.tree))throw Error('GitHub: Dateiliste nicht vollständig bestätigt.');
+	 for(const e of r.tree){
+	  if(typeof e.path!=='string'||!e.path||e.path.includes('/')||!['blob','tree','commit'].includes(e.type))throw Error('GitHub: ungültiger Baumeintrag.');
+	  const path=prefix+e.path;if(seen.has(path)||rows.length>=100000)throw Error('GitHub: Inventarbudget oder Pfadidentität verletzt.');
+	  seen.add(path);rows.push({path,type:e.type,blob:e.type==='blob'?sha(e.sha):null,bytes:Number.isSafeInteger(e.size)?e.size:null});
+	  if(e.type==='tree')await walk(sha(e.sha),path+'/',depth+1);
+	 }
+	}
+	await walk(tree,'',0);
+	return {tree,rows};
  }
  async function digest(algorithm,data){return Array.from(new Uint8Array(await crypto.subtle.digest(algorithm,data)),x=>x.toString(16).padStart(2,'0')).join('');}
  async function blobHash(data){const prefix=new TextEncoder().encode('blob '+data.byteLength+'\0'),joined=new Uint8Array(prefix.length+data.length);joined.set(prefix);joined.set(data,prefix.length);return digest('SHA-1',joined);}
