@@ -1,7 +1,7 @@
 'use strict';
-// Release 2.3.334: Direct HTML project creation routing. Previous release 2.3.333: Time-bounded model rotation. Previous release 2.3.332: Expanded free-model router and refusal failover. Previous release 2.3.331: Budget fallback consent correction. Previous release 2.3.330: Recursive GitHub inventory; previous release: Evidence Journal V1 failure-stop correction; Atomic shell installation cleanup; preserve the active offline cache when an update fails.
+// Release 2.3.335: Remove deleted background dependency. Previous release 2.3.334: Direct HTML project creation routing. Previous release 2.3.333: Time-bounded model rotation. Previous release 2.3.332: Expanded free-model router and refusal failover. Previous release 2.3.331: Budget fallback consent correction. Previous release 2.3.330: Recursive GitHub inventory; previous release: Evidence Journal V1 failure-stop correction; Atomic shell installation cleanup; preserve the active offline cache when an update fails.
 
-const CACHE = 'fidorla-v2.3.334';
+const CACHE = 'fidorla-v2.3.335';
 const APP_VERSION = CACHE.match(/^fidorla-v(.+)$/)?.[1] || 'unbekannt';
 
 async function versionedHtml(response) {
@@ -18,7 +18,6 @@ async function versionedHtml(response) {
 }
 const SHELL = new URL('index.html', self.registration.scope).href;
 const ROOT = new URL('./', self.registration.scope).href;
-const BACKGROUND = new URL('fidorla-background.webp', self.registration.scope).href;
 const LANGUAGE_WORKER = new URL('fidorla-language-worker-267.js', self.registration.scope).href;
 const LANGUAGE_CACHE = 'fidorla-language-runtime-267';
 const LANGUAGE_CDN = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/';
@@ -29,14 +28,9 @@ self.addEventListener('install', event => event.waitUntil((async () => {
         if (!r.ok || !(r.headers.get('content-type') || '').includes('text/html'))
             throw Error('HTML nicht verfügbar');
 
-        const image = await fetch(BACKGROUND, {cache: 'reload'});
-        if (!image.ok || !(image.headers.get('content-type') || '').includes('image/webp'))
-            throw Error('Hintergrundbild nicht verfügbar');
-
         const cache = await caches.open(CACHE);
         const versionedShell = await versionedHtml(r);
         await cache.put(SHELL, versionedShell.clone());
-        await cache.put(BACKGROUND, image);
         await self.skipWaiting();
     } catch (error) {
         // Never leave a partial candidate shell behind; the currently active
@@ -74,19 +68,6 @@ self.addEventListener('fetch', event => {
             if (previous) return previous;
             const response = await fetch(req);
             if (response.ok && response.type !== 'opaque') await cache.put(req, response.clone()).catch(()=>{});
-            return response;
-        })());
-        return;
-    }
-
-    if (req.method === 'GET' && u.href === BACKGROUND) {
-        event.respondWith((async () => {
-            const cache = await caches.open(CACHE);
-            const previous = await cache.match(BACKGROUND);
-            if (previous) return previous;
-            const response = await fetch(req);
-            if (response.ok && (response.headers.get('content-type') || '').includes('image/webp'))
-                await cache.put(BACKGROUND, response.clone());
             return response;
         })());
         return;
