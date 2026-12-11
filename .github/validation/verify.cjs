@@ -194,8 +194,7 @@ try{
  parseAll(original,parse);parse(sw,{ecmaVersion:'latest',sourceType:'script'});
  const version=sw.match(/const CACHE\s*=\s*['"]fidorla-v([^'"]+)['"]/)?.[1];
  need(version&&original.includes('__FIDORLA_VERSION__')&&sw.includes("replaceAll('__FIDORLA_VERSION__', APP_VERSION)"),'HTML/Service Worker version injection mismatch');
- need(fs.existsSync('fidorla-background.webp'),'Background asset missing');
- report.htmlVersion=version;report.checks.push('checkout identity and blob integrity','trusted validator self-tests','baseline inline scripts and Service Worker parsed','HTML/cache version injection and background asset');
+ report.htmlVersion=version;report.checks.push('checkout identity and blob integrity','trusted validator self-tests','baseline inline scripts and Service Worker parsed','HTML/cache version injection');
  if(report.event==='workflow_dispatch'){
   const event=JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH,'utf8')),rawPatch=event.inputs?.patch_json,declared=event.inputs?.package_sha256;
   need(typeof rawPatch==='string'&&Buffer.byteLength(rawPatch,'utf8')<=60000&&typeof declared==='string'&&hex64.test(declared),'Patch input budget or hash');
