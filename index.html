@@ -1639,7 +1639,7 @@ const HTMLStudio=(()=>{
   clearTimeout(timer);
   if(!active)return;
   active.info.textContent='Änderung vorgemerkt …';
-  timer=setTimeout(()=>persist(active).then(()=>{if(active)active.info.textContent='Automatisch gespeichert';}).catch(e=>{if(active)active.info.textContent='Speicherfehler: '+e.message}),800);
+  timer=setTimeout(()=>Promise.resolve().then(()=>persist(active)).then(()=>{if(active)active.info.textContent='Automatisch gespeichert';}).catch(e=>{if(active)active.info.textContent='Speicherfehler: '+e.message}),800);
  }
  async function flush(){
   clearTimeout(timer);
@@ -1663,6 +1663,7 @@ const HTMLStudio=(()=>{
  }
  async function open(){
   Studios.stop();
+  queue=queue.catch(()=>{});
   await queue;
   $('drawer').close();
   $('toolTitle').textContent='HTML-Entwicklungsstudio';
