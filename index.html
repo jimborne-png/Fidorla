@@ -1671,19 +1671,24 @@ const TextStudio=(()=>{
  return {open,active};})();
 
 const HTMLStudio=(()=>{
- const MAX_BYTES=4000000,MAX_CHARS=4000000;
+ const MAX_BYTES=16000000,MAX_CHARS=16000000;
  const node=(p,t,v='')=>{const e=document.createElement(t);if(v)e.textContent=v;p.append(e);return e};
  let active=null,timer=null,queue=Promise.resolve();
  const docs=async()=> (await FidorlaAssetBus.list()).filter(x=>x.kind==='html-working'&&typeof x.data?.text==='string');
  function persist(session){
   if(!session)return Promise.resolve();
   const text=session.editor.value;
-  if(text.length>MAX_CHARS||new TextEncoder().encode(text).byteLength>MAX_BYTES)throw Error('HTML-Arbeitskopie überschreitet 4 MB.');
+  if(text.length>MAX_CHARS||new TextEncoder().encode(text).byteLength>MAX_BYTES)throw Error('HTML-Arbeitskopie überschreitet 16 MB.');
   const next={...session.work,name:Vault.redact(session.title.value.trim()||'Unbenannt').slice(0,160),time:Date.now(),data:{...session.work.data,text}};
   session.work=next;
   queue=queue.catch(()=>{}).then(async()=>{
    if(session.projectId!==FidorlaProjects.id())throw Error('Projekt wurde gewechselt; Arbeitskopie nicht in ein anderes Projekt geschrieben.');
+   next.data.sha256=await sha256Text(text);
+   if(session.projectId!==FidorlaProjects.id())throw Error('Projekt wurde während der Integritätsprüfung gewechselt.');
    await Storage.put('assets',next);
+   const saved=await Storage.get('assets',next.id);
+   if(!saved||saved.data?.text!==text||saved.data?.sha256!==next.data.sha256)throw Error('Rückleseprüfung der Arbeitskopie fehlgeschlagen.');
+   if(session.projectId!==FidorlaProjects.id())throw Error('Projekt wurde gewechselt.');
    await Storage.put('assets',{id:'htmlStudio:active',data:{id:next.id}});
   });
   return queue;
@@ -1692,7 +1697,8 @@ const HTMLStudio=(()=>{
   clearTimeout(timer);
   if(!active)return;
   active.info.textContent='Änderung vorgemerkt …';
-  timer=setTimeout(()=>Promise.resolve().then(()=>persist(active)).then(()=>{if(active)active.info.textContent='Automatisch gespeichert';}).catch(e=>{if(active)active.info.textContent='Speicherfehler: '+e.message}),800);
+  const session=active;
+  timer=setTimeout(()=>Promise.resolve().then(()=>active===session?persist(session):undefined).then(()=>{if(active===session)session.info.textContent='Automatisch gespeichert und zurückgelesen';}).catch(e=>{if(active===session)session.info.textContent='Speicherfehler: '+e.message}),800);
  }
  async function flush(){
   clearTimeout(timer);
@@ -1722,7 +1728,7 @@ const HTMLStudio=(()=>{
   $('toolTitle').textContent='HTML-Entwicklungsstudio';
   const body=$('toolBody');body.replaceChildren();
   const root=node(body,'section');root.className='songStudio';
-  node(root,'p','HTML-Dateien bis 4 MB. Das importierte Original bleibt separat und unverändert gespeichert; bearbeitet wird ausschließlich die Arbeitskopie. Änderungen werden automatisch in IndexedDB gespeichert.');
+  node(root,'p','HTML-Dateien bis 16 MB. Das importierte Original bleibt separat und unverändert gespeichert; bearbeitet wird ausschließlich die Arbeitskopie. Änderungen werden automatisch in IndexedDB gespeichert.');
   const row=node(root,'div');row.className='row';
   const select=node(row,'select');select.setAttribute('aria-label','HTML-Arbeitskopie');
   const title=node(root,'input');title.maxLength=160;title.setAttribute('aria-label','Dateiname');
@@ -1773,9 +1779,9 @@ const HTMLStudio=(()=>{
   file.onchange=async()=>{
    try{
     const f=file.files?.[0];if(!f)return;
-    if(f.size>MAX_BYTES||!/\.(?:html?|HTML?)$/i.test(f.name))throw Error('Bitte eine HTML-Datei bis 4 MB auswählen.');
+    if(f.size>MAX_BYTES||!/\.(?:html?|HTML?)$/i.test(f.name))throw Error('Bitte eine HTML-Datei bis 16 MB auswählen.');
     const text=await f.text();
-    if(text.length>MAX_CHARS||new TextEncoder().encode(text).byteLength>MAX_BYTES)throw Error('HTML-Datei überschreitet 4 MB.');
+    if(text.length>MAX_CHARS||new TextEncoder().encode(text).byteLength>MAX_BYTES)throw Error('HTML-Datei überschreitet 16 MB.');
     await flush();
     const name=f.name.replace(/\.(?:html?|HTML?)$/i,'').slice(0,160)||'HTML';
     const sha=await sha256Text(text);
