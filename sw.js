@@ -1,7 +1,7 @@
 'use strict';
 // Release 2.3.335: Remove deleted background dependency. Previous release 2.3.334: Direct HTML project creation routing. Previous release 2.3.333: Time-bounded model rotation. Previous release 2.3.332: Expanded free-model router and refusal failover. Previous release 2.3.331: Budget fallback consent correction. Previous release 2.3.330: Recursive GitHub inventory; previous release: Evidence Journal V1 failure-stop correction; Atomic shell installation cleanup; preserve the active offline cache when an update fails.
 
-const CACHE = 'fidorla-v2.3.345';
+const CACHE = 'fidorla-v2.3.346';
 const APP_VERSION = CACHE.match(/^fidorla-v(.+)$/)?.[1] || 'unbekannt';
 
 async function versionedHtml(response) {
