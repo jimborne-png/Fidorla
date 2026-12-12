@@ -172,7 +172,7 @@ if(require.main===module){
 const fs=require('node:fs'),crypto=require('node:crypto'),vm=require('node:vm'),cp=require('node:child_process');
 const hash=s=>crypto.createHash('sha256').update(s,'utf8').digest('hex');
 const git=(...args)=>cp.execFileSync('git',args,{encoding:'utf8',maxBuffer:5*1024*1024}).trim();
-const report={schema:'fidorla-validation-1',validator:'2.3.199',runId:process.env.GITHUB_RUN_ID||null,runAttempt:process.env.GITHUB_RUN_ATTEMPT||null,commit:null,event:process.env.GITHUB_EVENT_NAME||'local',state:'failed',checks:[],scope:'Static validation; no candidate execution or deployment.'};
+const report={schema:'fidorla-validation-1',validator:'2.3.351',runId:process.env.GITHUB_RUN_ID||null,runAttempt:process.env.GITHUB_RUN_ATTEMPT||null,commit:null,event:process.env.GITHUB_EVENT_NAME||'local',state:'failed',checks:[],scope:'Static validation; no candidate execution or deployment.'};
 try{
  const original=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');
  const sha=git('rev-parse','HEAD');report.commit=sha;
@@ -193,8 +193,10 @@ try{
  report.openWorkEvidenceTests=selfTestOpenWorkEvidence149(parse,original);
  parseAll(original,parse);parse(sw,{ecmaVersion:'latest',sourceType:'script'});
  const version=sw.match(/const CACHE\s*=\s*['"]fidorla-v([^'"]+)['"]/)?.[1];
- need(version&&original.includes('__FIDORLA_VERSION__')&&sw.includes("replaceAll('__FIDORLA_VERSION__', APP_VERSION)"),'HTML/Service Worker version injection mismatch');
- report.htmlVersion=version;report.checks.push('checkout identity and blob integrity','trusted validator self-tests','baseline inline scripts and Service Worker parsed','HTML/cache version injection');
+ need(version===report.validator&&original.includes('<title>Fidorla '+version+' ')&&
+      original.includes('<strong>FIDORLA <small style="font-size:.7em">'+version+'</small>')&&
+      !original.includes('__FIDORLA_VERSION__'),'HTML/Service Worker version mismatch');
+ report.htmlVersion=version;report.checks.push('checkout identity and blob integrity','trusted validator self-tests','baseline inline scripts and Service Worker parsed','HTML/cache version consistency');
  if(report.event==='workflow_dispatch'){
   const event=JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH,'utf8')),rawPatch=event.inputs?.patch_json,declared=event.inputs?.package_sha256;
   need(typeof rawPatch==='string'&&Buffer.byteLength(rawPatch,'utf8')<=60000&&typeof declared==='string'&&hex64.test(declared),'Patch input budget or hash');
