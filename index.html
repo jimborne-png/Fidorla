@@ -899,7 +899,7 @@ const EvidenceJournal327=(()=>{
  }
  async function save({project,requestHash,runId,kind,term,requestId,data}){
   current(project);
-  if(!['source','source_inventory','source_search','source_inspect','source_read'].includes(kind))throw Error('Evidence Journal: Werkzeugtyp nicht freigegeben');
+  if(!['source','source_inventory','source_search','source_inspect','source_read','tool_execution'].includes(kind))throw Error('Evidence Journal: Werkzeugtyp nicht freigegeben');
   if(typeof requestHash!=='string'||!/^[a-f0-9]{64}$/.test(requestHash)||typeof runId!=='string'||!uuid.test(runId))throw Error('Evidence Journal: Auftragsbindung ungültig');
   if(!data||typeof data!=='object')throw Error('Evidence Journal: Host-Rückgabe fehlt');
   const raw=JSON.stringify(data);
@@ -915,6 +915,17 @@ const EvidenceJournal327=(()=>{
   if(!index?.entries?.some(x=>x.evidenceId===evidenceId&&x.sha256===sha256))throw Error('Evidence Journal: Index nicht verifiziert');
   return {status:'verified',id:evidenceId,sha256};
  }
+ async function saveExecution(project,task,runId,receipt,signal){
+  current(project);signal?.throwIfAborted();
+  if(!receipt||typeof receipt.id!=='string'||!receipt.id||typeof receipt.toolId!=='string'||typeof receipt.method!=='string'||!Object.hasOwn(receipt,'result'))throw Error('P20: Ausführungsbeleg unvollständig');
+  if(!receipt.toolId.startsWith('host:')&&(!Number.isInteger(receipt.version)||receipt.version<1||!/^[a-f0-9]{64}$/.test(receipt.sourceHash||'')||!/^[a-f0-9]{64}$/.test(receipt.inputHash||'')))throw Error('P20: Versions- oder Hashbindung fehlt');
+  const requestHash=await sha256Text(task);current(project);signal?.throwIfAborted();
+  const proof=await save({project,requestHash,runId,kind:'tool_execution',term:receipt.method,requestId:receipt.id,data:receipt});
+  current(project);signal?.throwIfAborted();
+  const restored=await read(project,proof.id);
+  if(restored.metadata.runId!==runId||restored.metadata.requestHash!==requestHash||restored.metadata.requestId!==receipt.id||restored.metadata.kind!=='tool_execution'||restored.raw!==JSON.stringify(receipt))throw Error('P20: Auftragsbindung nicht bestätigt');
+  return proof;
+ }
  async function recent(project,requestHash,limit=6){
   current(project);
   if(!/^[a-f0-9]{64}$/.test(String(requestHash)))throw Error('Evidence Journal: Auftrags-Hash ungültig');
@@ -928,7 +939,7 @@ const EvidenceJournal327=(()=>{
   }
   return {status:'loaded',entries};
  }
- return Object.freeze({save,read,recent});
+ return Object.freeze({save,read,recent,saveExecution});
 })();
 
 const FidorlaAssetBus=(()=>{const prefix='project:media:';async function put(kind,name,data,id=crypto.randomUUID()){const row={id:prefix+(FidorlaProjects.id()==='legacy'?'':FidorlaProjects.id()+':')+id,projectId:FidorlaProjects.id(),kind,name:Vault.redact(name||kind).slice(0,160),data,time:Date.now()};if(id==='model-current'||id==='song-current'){const prev=await Storage.get('assets',row.id);const content=x=>JSON.stringify(id==='model-current'?{name:x?.data?.model?.name,parts:x?.data?.model?.parts,animate:x?.data?.model?.animate}:x?.data?.song);if(prev&&content(prev)!==content(row)){await Storage.put('assets',{...prev,id:row.id+':archive:'+crypto.randomUUID()})}else if(prev?.data?.blob instanceof Blob&&!(row.data?.blob instanceof Blob)){row.data={...row.data,blob:prev.data.blob};}}await Storage.put('assets',row);return row}async function list(){return (await Storage.all('assets')).filter(x=>x.id.startsWith(prefix)&&FidorlaProjects.owns(x)).sort((a,b)=>b.time-a.time)}async function links(target){return (await Storage.get('assets','project:links:'+target))?.data||{}}async function send(target,ids){const next=await links(target);for(const id of ids){const a=await Storage.get('assets',id);if(!a||!FidorlaProjects.owns(a)||!id.startsWith(prefix)||!['image','song','audio','model','video','document'].includes(a.kind))throw Error('Medium nicht gefunden');if(!({audio:['document'],code:['document'],video:['image','song','audio','document'],game:['image','song','audio','model','document']}[target]||[]).includes(a.kind))throw Error('Medium passt nicht zum Ziel');next[a.kind==='song'||a.kind==='audio'?'sound':a.kind]=id}await Storage.put('assets',{id:'project:links:'+target,data:next})}async function get(target,kind){const id=(await links(target))[kind];const a=id?await Storage.get('assets',id):null;return a&&FidorlaProjects.owns(a)?a:null}async function init(){const im=(await Storage.get('assets','imageStudio'))?.data;for(const x of im?.items||[])if(x.blob instanceof Blob&&!await Storage.get('assets',prefix+(FidorlaProjects.id()==='legacy'?'':FidorlaProjects.id()+':')+'image-'+x.time))await put('image',x.request||x.prompt,x,'image-'+x.time);const song=(await Storage.get('assets','songStudio'))?.data?.song;if(song&&!await Storage.get('assets',prefix+(FidorlaProjects.id()==='legacy'?'':FidorlaProjects.id()+':')+'song-current'))await put('song',song.title,{song},'song-current');const model=(await Storage.get('assets','gameLab'))?.data?.model;if(model&&!await Storage.get('assets',prefix+(FidorlaProjects.id()==='legacy'?'':FidorlaProjects.id()+':')+'model-current'))await put('model',model.name,{model},'model-current')}async function open(){Studios.stop();$('drawer').close();$('toolTitle').textContent='Projekt-Ablage';const body=$('toolBody');body.replaceChildren();for(const a of await list()){const e=document.createElement('article');e.textContent=a.kind+' · '+a.name;for(const target of ['video','game'])if(({video:['image','song','audio'],game:['image','song','audio','model']}[target]).includes(a.kind)){const b=document.createElement('button');b.textContent=' → '+target;b.onclick=async()=>{try{await send(target,[a.id]);Studios.open('studio:'+target)}catch(e){notice(e.message)}};e.append(b)}body.append(e)}if(!$('toolDialog').open)$('toolDialog').showModal()}return {put,list,send,get,init,open}})();
@@ -6960,8 +6971,10 @@ async function run(t,p,signature,signal,onReceipt=null){
  try{
   const result=await Standard223.dispatch(tool.id,method,input,signal);guard();
   if(!result?.id||result.toolId!==tool.id||result.method!==method||result.version!==candidate.version+1||result.sourceHash!==sourceHash||!Object.hasOwn(result,'result'))throw Error('Produktive Rückgabe nicht eindeutig an die gebaute Version gebunden.');
+  const proof=await EvidenceJournal327.saveExecution(project,t,crypto.randomUUID(),result,signal);guard();
   if(typeof onReceipt==='function')onReceipt(result);
-  return prefix+'\n\nTatsächliche Rückgabe für den ursprünglichen Auftrag:\n'+JSON.stringify(result.result,null,2)+'\n\nAusführungsnachweis · '+result.toolId+' / '+result.method+' · RequestID '+result.id+' · Quellcode-SHA-256 '+result.sourceHash+' · Eingabe-SHA-256 '+result.inputHash+'. Fachliche Ergebnisqualität nicht automatisch bestätigt.';
+  const proofText=' · EvidenceID '+proof.id+' · Beleg-SHA-256 '+proof.sha256;
+  return prefix+'\n\nTatsächliche Rückgabe für den ursprünglichen Auftrag:\n'+JSON.stringify(result.result,null,2)+'\n\nAusführungsnachweis · '+result.toolId+' / '+result.method+' · RequestID '+result.id+' · Quellcode-SHA-256 '+result.sourceHash+' · Eingabe-SHA-256 '+result.inputHash+proofText+'. Fachliche Ergebnisqualität nicht automatisch bestätigt.';
  }catch(e){guard();return prefix+'\n\nProduktive Ausführung nicht bestätigt: '+Vault.redact(e.message||e.name)+'. Kein Ergebnis erfunden. Das qualifizierte Werkzeug bleibt verfügbar.';}
 }
 return Object.freeze({validProposal,canBuild,developmentIntent,review,run});
@@ -7035,7 +7048,8 @@ function compare(expected,receipt){
 		if(plan.toolId==='host:text'&&!await Modal.confirm('Lokale Textmessung für diesen Auftrag ausführen?',{details:JSON.stringify(plan.input,null,2),signal}))throw Error('Werkzeugaufruf nicht freigegeben.');
 		const r=await Standard223.dispatch(plan.toolId,plan.method,plan.input,signal);guard();
 		if(!r?.id||r.toolId!==plan.toolId||r.method!==plan.method||!Object.hasOwn(r,'result')||(r.toolId!=='host:text'&&(!r.sourceHash||!r.inputHash)))throw Error('Rückgabe nicht eindeutig an die ausgeführte Methode gebunden.');
-		receipt=r;detail='Registrierte Methode tatsächlich ausgeführt.';
+		const proof=await EvidenceJournal327.saveExecution(project,t,crypto.randomUUID(),r,signal);guard();
+		receipt=r;detail='Registrierte Methode tatsächlich ausgeführt und Nachweis zurückgelesen. EvidenceID '+proof.id+' · Beleg-SHA-256 '+proof.sha256;
 	 }
 	}catch(e){guard();detail='Werkzeugprüfung nicht abgeschlossen: '+Vault.redact(String(e.message||e.name));}
 	const verdict=compare(draft.expected,receipt);
