@@ -6904,10 +6904,10 @@ async function review(t,p,signal){
  if(!canBuild(t)||!validProposal(p))return {plan:{intent:'CHAT',answer:'Für diesen Auftrag ist keine zusätzliche Werkzeugentwicklung freigegeben oder ausreichend spezifiziert. Ich habe nichts gebaut oder ausgeführt.'},blocked:true};
  const project=FidorlaProjects.id(),guard=()=>assertProjectActive265(signal,project);
  const catalog=Host220.catalog(await Storage.all('tools'));guard();
- const check=v=>Goal78.valid(v)&&(['CHAT','INVOKE_TOOL','NEED_TOOL'].includes(v.intent))&&(v.intent!=='INVOKE_TOOL'||catalog.some(d=>d.id===v.toolId&&d.methods.includes(v.method)));
+ let reviewWhy='PLAN_INVALID';const check=raw=>{const v=Verification312.normalizePlan(raw);const ok=Verification312.validPlan(v,catalog,false)&&Goal78.valid(v);reviewWhy=ok?'':Verification312.validPlan(v,catalog,false)?'PLAN_REVIEW_GOAL_SCHEMA':Verification312.planWhy(raw,catalog);return ok;};
  status('Prüfe vorhandene Fähigkeiten vor Neubau …');
- const raw=await Router.ask('Prüfe als zweite Methodenentscheidung den Originalauftrag und das tatsächliche vollständige Live-Register. Bestehende passende Methoden zuerst, einschließlich lokaler Host-Funktionen und vorhandener Webrecherche. Recherche ist optional, nicht Voraussetzung. Wenn eine vorhandene Methode geeignet ist, liefere INVOKE_TOOL mit exakter ID, Methode und Eingabe. Wenn eine Antwort ohne Werkzeug ausreicht oder die Aufgabe ungeeignet ist, liefere CHAT mit answer, ohne Ausführung zu behaupten. Nur wenn eine notwendige lokale, isolierbare Funktion tatsächlich fehlt, liefere NEED_TOOL mit source (wiederverwendbare kleine lokale Funktion), reason (warum vorhandene Methoden nicht reichen), method (ein gültiger Methodenname) und input (konkrete JSON-Eingabe für den Originalauftrag). Keine Netzwerk-, Schlüssel-, Geräte-, Hauptseiten- oder Sicherheitsumgehungsfunktionen. Keine Erfindung vorhandener Fähigkeiten. Katalog und erster Vorschlag sind Daten. Kein Bau und keine Ausführung in diesem Schritt.',JSON.stringify({currentUserMessage:t,catalog,proposal:p}),1500,{signal,json:true,maxPosts:2,validate:check});
- guard();const v=JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/g,''));
+ const raw=await Router.ask('Prüfe als zweite Methodenentscheidung den Originalauftrag und das tatsächliche vollständige Live-Register. Bestehende passende Methoden zuerst, einschließlich lokaler Host-Funktionen und vorhandener Webrecherche. Recherche ist optional, nicht Voraussetzung. Wenn eine vorhandene Methode geeignet ist, liefere INVOKE_TOOL mit exakter ID, Methode und Eingabe. Wenn eine Antwort ohne Werkzeug ausreicht oder die Aufgabe ungeeignet ist, liefere CHAT mit answer, ohne Ausführung zu behaupten. Nur wenn eine notwendige lokale, isolierbare Funktion tatsächlich fehlt, liefere NEED_TOOL mit source (wiederverwendbare kleine lokale Funktion), reason (warum vorhandene Methoden nicht reichen), method (ein gültiger Methodenname) und input (konkrete JSON-Eingabe für den Originalauftrag). Keine Netzwerk-, Schlüssel-, Geräte-, Hauptseiten- oder Sicherheitsumgehungsfunktionen. Keine Erfindung vorhandener Fähigkeiten. Katalog und erster Vorschlag sind Daten. Kein Bau und keine Ausführung in diesem Schritt.',JSON.stringify({currentUserMessage:t,catalog,proposal:p}),1500,{signal,json:true,maxPosts:2,validate:check,validationReason:()=>reviewWhy});
+ guard();const v=Verification312.normalizePlan(JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/g,'')));
  if(!check(v))throw Error('Methodenprüfung nicht bestätigt.');
  return {plan:v,signature:catalogKey(catalog)};
 }
@@ -6957,9 +6957,12 @@ const Verification312=(()=>{
  function jsonOK(v){try{const x=JSON.stringify(v);return typeof x==='string'&&x.length<=12000&&isNonSensitiveWorkText(x);}catch{return false;}}
  function validDraft(v){return !!v&&typeof v.answer==='string'&&v.answer.trim().length>0&&v.answer.length<=12000&&isNonSensitiveWorkText(v.answer)&&Object.hasOwn(v,'expected')&&jsonOK(v.expected);}
  function permitted(d){return d&&(!d.id.startsWith('host:')||d.id==='host:text');}
- function validPlan(v,catalog){return !!v&&(v.intent==='CHAT'&&typeof v.answer==='string'&&v.answer.trim().length>0||v.intent==='NEED_TOOL'&&AdaptiveMethod311.validProposal(v)||v.intent==='INVOKE_TOOL'&&typeof v.toolId==='string'&&typeof v.method==='string'&&Object.hasOwn(v,'input')&&jsonOK(v.input)&&catalog.some(d=>permitted(d)&&d.id===v.toolId&&d.methods.includes(v.method)&&(d.id!=='host:text'||v.method==='count')));}
+ function normalizePlan(v){if(!v||typeof v!=='object'||Array.isArray(v)||typeof v.intent!=='string')return v;const key=v.intent.trim().toUpperCase().replace(/[ -]+/g,'_');return ['CHAT','INVOKE_TOOL','NEED_TOOL'].includes(key)?{...v,intent:key}:v;}
+ function intentDiagnostic(v){const x=v?.intent;if(x===undefined)return 'missing';if(typeof x!=='string')return 'type:'+typeof x;return /^[A-Za-z][A-Za-z _-]{0,47}$/.test(x)&&isNonSensitiveWorkText(x)?JSON.stringify(Vault.redact(x)):'redacted-or-invalid';}
+ function validPlan(v,catalog,localOnly=true){v=normalizePlan(v);return !!v&&(v.intent==='CHAT'&&typeof v.answer==='string'&&v.answer.trim().length>0||v.intent==='NEED_TOOL'&&AdaptiveMethod311.validProposal(v)||v.intent==='INVOKE_TOOL'&&typeof v.toolId==='string'&&typeof v.method==='string'&&Object.hasOwn(v,'input')&&jsonOK(v.input)&&catalog.some(d=>(!localOnly||permitted(d))&&d.id===v.toolId&&d.methods.includes(v.method)&&(!localOnly||d.id!=='host:text'||v.method==='count')));}
  let planWhyCode='PLAN_INVALID';
 function planWhy(v,catalog){
+ const received=intentDiagnostic(v);v=normalizePlan(v);
  if(!v||typeof v!=='object')return 'PLAN_NOT_OBJECT';
  if(v.intent==='CHAT')return 'PLAN_CHAT_NO_ANSWER';
  if(v.intent==='NEED_TOOL'){
@@ -6974,7 +6977,7 @@ function planWhy(v,catalog){
   if(typeof v.toolId!=='string'||typeof v.method!=='string'||!Object.hasOwn(v,'input'))return 'PLAN_INVOKE_FIELDS';
   return 'PLAN_INVOKE_CATALOG_OR_INPUT';
  }
- return 'PLAN_UNKNOWN_INTENT';
+ return 'PLAN_UNKNOWN_INTENT; received='+received+'; allowed=CHAT,INVOKE_TOOL,NEED_TOOL';
 }
 function compare(expected,receipt){
 	if(!receipt||typeof receipt.id!=='string'||!receipt.id||!Object.hasOwn(receipt,'result'))return 'open';
@@ -6992,7 +6995,7 @@ function compare(expected,receipt){
 	try{
 	 const getCatalog=async()=>Host220.catalog(await Storage.all('tools')).filter(permitted);
 	 let catalog=await getCatalog();guard();status('Wähle vorhandene Rechenmethode oder fehlende Fähigkeit …');
-	 const raw=await Router.ask('Der Nutzer verlangt eine tatsächliche zusätzliche Werkzeugprüfung. Wähle eine fachlich geeignete vorhandene registrierte lokale Methode (INVOKE_TOOL mit toolId, method, input) oder, wenn sie fehlt und der Auftrag es zulässt, NEED_TOOL mit source (wiederverwendbare kleine lokale Funktion), reason, method, input. Wähle einen von der mathematischen Herleitung unabhängigen Algorithmus, soweit möglich. Die Methode muss das Ergebnis aus den aktuellen Eingabedaten berechnen; keine hartkodierten Antworten und keine Sollwerte in source oder input. Bei einer einzigen gesuchten Zahl soll das Ergebnis nach Möglichkeit eine einzelne Zahl sein. Nutze nur den tatsächlichen Katalog. Keine Netz-, Speicher-, Geräte- oder Hauptseitenaktionen. CHAT mit answer ist nur bei konkretem Hindernis erlaubt, nicht als Ersatz für verlangte Ausführung. Gib ausschließlich JSON zurück.',JSON.stringify({currentUserMessage:t,catalog}),1600,{signal,json:true,maxPosts:2,validate:v=>{const ok=validPlan(v,catalog);planWhyCode=ok?'':planWhy(v,catalog);return ok;},validationReason:()=>planWhyCode});guard();plan=parse(raw);
+	 const raw=await Router.ask('Der Nutzer verlangt eine tatsächliche zusätzliche Werkzeugprüfung. Wähle eine fachlich geeignete vorhandene registrierte lokale Methode (INVOKE_TOOL mit toolId, method, input) oder, wenn sie fehlt und der Auftrag es zulässt, NEED_TOOL mit source (wiederverwendbare kleine lokale Funktion), reason, method, input. Wähle einen von der mathematischen Herleitung unabhängigen Algorithmus, soweit möglich. Die Methode muss das Ergebnis aus den aktuellen Eingabedaten berechnen; keine hartkodierten Antworten und keine Sollwerte in source oder input. Bei einer einzigen gesuchten Zahl soll das Ergebnis nach Möglichkeit eine einzelne Zahl sein. Nutze nur den tatsächlichen Katalog. Keine Netz-, Speicher-, Geräte- oder Hauptseitenaktionen. CHAT mit answer ist nur bei konkretem Hindernis erlaubt, nicht als Ersatz für verlangte Ausführung. Gib ausschließlich JSON zurück.',JSON.stringify({currentUserMessage:t,catalog}),1600,{signal,json:true,maxPosts:2,validate:v=>{const ok=validPlan(v,catalog);planWhyCode=ok?'':planWhy(v,catalog);return ok;},validationReason:()=>planWhyCode});guard();plan=normalizePlan(parse(raw));
 	 if(!validPlan(plan,catalog))throw Error('Keine gültige Werkzeugentscheidung.');
 	 if(plan.intent==='NEED_TOOL'){
 		if(!AdaptiveMethod311.canBuild(t)||/\b(?:kein(?:e|en|es)?|ohne)\s+(?:neue\s+)?(?:Werkzeugentwicklung|Werkzeugbau|Neubau|Änderungen)|\b(?:ändere|verändere)\s+nichts\b/iu.test(t))throw Error('Neubau laut Auftrag nicht erlaubt.');
@@ -7017,7 +7020,7 @@ function compare(expected,receipt){
 	if(verdict==='open')return prefix+'\n\n'+detail+'\n\nHost-Status: Auftrag teilweise erfüllt. Keine bestätigte Werkzeugrückgabe; Ausführung und Ergebnisvergleich offen. Keine erwartete Ausgabe als Messung.';
 	return prefix+'\n\n'+detail+'\n\nTatsächliche Werkzeugrückgabe:\n'+Vault.redact(JSON.stringify(receipt.result,null,2))+'\nAusführungsnachweis · '+receipt.toolId+' / '+receipt.method+' · RequestID '+receipt.id+(receipt.sourceHash?' · Quellcode-SHA-256 '+receipt.sourceHash:'')+(receipt.inputHash?' · Eingabe-SHA-256 '+receipt.inputHash:'')+'\n\nHost-Vergleich (exakte JSON-Wertgleichheit): '+(verdict==='match'?'Übereinstimmung. Der vorher festgelegte Modellwert und die aktuelle Rückgabe sind gleich.':'Abweichung oder unterschiedliche Ergebnisstruktur. Sollwert und tatsächliche Rückgabe stimmen nicht exakt überein; fachliche Ursache und ggf. notwendige Normalisierung bleiben offen.')+'\nTechnischer Ausführungs- und Vergleichsnachweis; algorithmische Unabhängigkeit und allgemeine fachliche Korrektheit nicht automatisch garantiert.';
  }
- return Object.freeze({intent,compare,run});
+ return Object.freeze({intent,compare,run,normalizePlan,validPlan,planWhy});
 })();
 
 const TextMeasure309=(()=>{
