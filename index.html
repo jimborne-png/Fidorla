@@ -6257,7 +6257,7 @@ const FidorlaTaskMemory304=(()=>{
   db.tasks=db.tasks.map(migrate);
   let task=db.tasks.find(x=>x.id===digest&&x.project===project);
   if(!task){task={id:digest,project,request:clean(q.text,12000),created:now,updated:now,state:'in_progress',phase:'understanding',checkpoint:{summary:'',nextStep:'Auftrag verstehen und konkrete Arbeitsschritte festlegen.',files:[],tests:[],updated:now},artifacts:[],attempts:0,events:[],lastOutput:'',lastError:''};db.tasks.push(task);}
-  task.updated=now;if(task.phase!=='completed'){task.state='in_progress';task.phase='understanding';}task.lastError='';task.attempts++;
+  task.updated=now;if(task.phase!=='completed'){if(task.phase==='blocked')task.phase=PHASES.has(task.resumePhase)&&!['blocked','completed'].includes(task.resumePhase)?task.resumePhase:'execution';task.state=task.phase==='awaiting_verification'?'model_response_received':'in_progress';}task.lastError='';task.attempts++;
   task.events.push({time:now,kind:'request',phase:task.phase,text:clean(q.text,1800)});
   task.events=task.events.slice(-MAX_EVENTS);
   db.tasks=db.tasks.sort((a,b)=>b.updated-a.updated).slice(0,MAX_TASKS);
@@ -6296,7 +6296,7 @@ const FidorlaTaskMemory304=(()=>{
   if(!token)return;
   try{
    const db=await read(),task=db.tasks.map(migrate).find(x=>x.id===token.id&&x.project===token.project);if(!task)return;
-   const now=Date.now();task.updated=now;if(task.phase==='completed')return;task.phase=error?'blocked':'awaiting_verification';task.state=error?'blocked':'model_response_received';
+   const now=Date.now();task.updated=now;if(task.phase==='completed')return;if(error&&task.phase!=='blocked')task.resumePhase=task.phase;task.phase=error?'blocked':'awaiting_verification';task.state=error?'blocked':'model_response_received';
    if(!error)task.lastOutput=clean(result,10000);task.lastError=error?clean(error.message||error,1200):'';
    if(!error){task.checkpoint.summary=clean(result,1600);task.checkpoint.nextStep='Antwort bzw. Änderung unabhängig prüfen; Dateien, Ausführung und Tests belegen.';task.checkpoint.updated=now;}
    task.events.push({time:now,kind:error?'model_error':'model_response',phase:task.phase,text:error?task.lastError:clean(result,1800)});
