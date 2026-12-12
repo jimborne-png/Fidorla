@@ -6293,7 +6293,14 @@ const FidorlaTaskMemory304=(()=>{
   const related=db.tasks.filter(x=>x.project===project&&x.id!==digest&&overlap(q.text,x.request)>0)
     .sort((a,b)=>overlap(q.text,b.request)-overlap(q.text,a.request)||b.updated-a.updated).slice(0,3)
     .map(x=>({request:clean(x.request,500),state:x.state,phase:x.phase,checkpoint:x.checkpoint,lastOutput:clean(x.lastOutput,850),lastError:clean(x.lastError,300)}));
-  const projection={version:2,project,active:{id:digest,request:clean(task.request,1800),state:task.state,phase:task.phase,attempts:task.attempts,checkpoint:task.checkpoint,artifacts:task.artifacts.slice(-8),recentEvents:task.events.slice(-8)},related};
+  const activeDevelopment=(await Storage.get('memory','source234:checkpoint:'+project))?.value;
+  const refs=task.refs&&typeof task.refs==='object'?task.refs:{};
+  const projection={version:2,project,active:{id:digest,request:clean(task.request,1800),state:task.state,phase:task.phase,attempts:task.attempts,checkpoint:task.checkpoint,artifacts:task.artifacts.slice(-8),recentEvents:task.events.slice(-8),refs:{developmentCheckpoint:activeDevelopment?.taskRef===digest?refs.developmentCheckpoint||null:null,evidenceIds:Array.isArray(refs.evidenceIds)?refs.evidenceIds.slice(-4):[],evidenceRuns:Array.isArray(refs.evidenceRuns)?refs.evidenceRuns.slice(-2):[],skills:Array.isArray(refs.skills)?refs.skills.slice(-5):[]}},related};
+  // This limits only the model view. The complete original task and checkpoint stay persisted.
+  const projectedSize=()=>JSON.stringify(projection).length;
+  if(projectedSize()>MAX_CONTEXT){projection.related=projection.related.slice(0,1);projection.active.recentEvents=projection.active.recentEvents.slice(-3);projection.active.artifacts=projection.active.artifacts.slice(-3);}
+  if(projectedSize()>MAX_CONTEXT){projection.related=[];projection.active.request=clean(task.request,1000);projection.active.checkpoint={...task.checkpoint,summary:clean(task.checkpoint?.summary,650),nextStep:clean(task.checkpoint?.nextStep,260),files:(task.checkpoint?.files||[]).slice(-8),tests:(task.checkpoint?.tests||[]).slice(-8)};}
+  if(projectedSize()>MAX_CONTEXT){projection.active.request=clean(task.request,500);projection.active.recentEvents=[];projection.active.artifacts=[];projection.active.checkpoint={summary:clean(task.checkpoint?.summary,300),nextStep:clean(task.checkpoint?.nextStep,150),files:[],tests:[]};}
   let packed;
   try{
    if(q.data&&typeof q.data==='object'&&!Array.isArray(q.data)){q.data.taskMemory304=projection;packed=JSON.stringify(q.data);}
@@ -6352,6 +6359,12 @@ const FidorlaTaskMemory304=(()=>{
   if(!restored||restored.request!==clean(request,12000))throw Error('TaskMemory: Auftragsreferenz nicht identisch zurückgelesen.');
   return id;
  }
+ async function activeRunRef(taskRef){
+  const project=FidorlaProjects.id();
+  if(typeof taskRef!=='string'||!/^[a-f0-9]{24}$/.test(taskRef))return null;
+  const checkpoint=(await Storage.get('memory','source234:checkpoint:'+project))?.value;
+  return checkpoint?.project===project&&checkpoint.taskRef===taskRef&&checkpoint.state==='open'&&typeof checkpoint.runRef==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(checkpoint.runRef)?checkpoint.runRef:null;
+ }
  async function link(taskRef,kind,reference){
   const project=FidorlaProjects.id();
   if(typeof taskRef!=='string'||!/^[a-f0-9]{24}$/.test(taskRef))throw Error('TaskMemory: ungültige TaskRef.');
@@ -6379,7 +6392,7 @@ const FidorlaTaskMemory304=(()=>{
   if(JSON.stringify(restored?.refs)!==JSON.stringify(refs))throw Error('TaskMemory: Referenz nicht identisch zurückgelesen.');
   return true;
  }
- return Object.freeze({prepare,finish,checkpoint,inventory,exportSnapshot,idFor,ensureRef,link});
+ return Object.freeze({prepare,finish,checkpoint,inventory,exportSnapshot,idFor,ensureRef,activeRunRef,link});
 })();
 
 const CognitiveEngine=(()=>{
@@ -7052,7 +7065,8 @@ async function run(t,p,signature,signal,onReceipt=null){
   const result=await Standard223.dispatch(tool.id,method,input,signal);guard();
   if(!result?.id||result.toolId!==tool.id||result.method!==method||result.version!==candidate.version+1||result.sourceHash!==sourceHash||!Object.hasOwn(result,'result'))throw Error('Produktive Rückgabe nicht eindeutig an die gebaute Version gebunden.');
   const taskRef=await FidorlaTaskMemory304.ensureRef(t);guard();
-  const proof=await EvidenceJournal327.saveExecution(project,t,crypto.randomUUID(),result,signal,taskRef);guard();
+  const runRef=taskRef?await FidorlaTaskMemory304.activeRunRef(taskRef):null;
+  const proof=await EvidenceJournal327.saveExecution(project,t,runRef||crypto.randomUUID(),result,signal,taskRef);guard();
   if(taskRef)await SkillBrain.learn(t,'Lokales Werkzeug: '+tool.name,tool.id,{taskRef,evidenceId:proof.id}).catch(e=>console.warn('SkillBrain-Nachweis konnte nicht verknüpft werden',e));
   if(typeof onReceipt==='function')onReceipt(result);
   const proofText=' · EvidenceID '+proof.id+' · Beleg-SHA-256 '+proof.sha256;
@@ -7131,7 +7145,8 @@ function compare(expected,receipt){
 		const r=await Standard223.dispatch(plan.toolId,plan.method,plan.input,signal);guard();
 		if(!r?.id||r.toolId!==plan.toolId||r.method!==plan.method||!Object.hasOwn(r,'result')||(r.toolId!=='host:text'&&(!r.sourceHash||!r.inputHash)))throw Error('Rückgabe nicht eindeutig an die ausgeführte Methode gebunden.');
 		const taskRef=await FidorlaTaskMemory304.ensureRef(t);guard();
-		const proof=await EvidenceJournal327.saveExecution(project,t,crypto.randomUUID(),r,signal,taskRef);guard();
+		const runRef=taskRef?await FidorlaTaskMemory304.activeRunRef(taskRef):null;
+		const proof=await EvidenceJournal327.saveExecution(project,t,runRef||crypto.randomUUID(),r,signal,taskRef);guard();
 		receipt=r;detail='Registrierte Methode tatsächlich ausgeführt und Nachweis zurückgelesen. EvidenceID '+proof.id+' · Beleg-SHA-256 '+proof.sha256;
 	 }
 	}catch(e){guard();detail='Werkzeugprüfung nicht abgeschlossen: '+Vault.redact(String(e.message||e.name));}
