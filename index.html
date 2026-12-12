@@ -5499,13 +5499,16 @@ const Source234=(()=>{
   return u?txt(u):null;
  }
  function checkpointValid225(v,p){
-  return !!v&&v.project===p&&v.state==='open'&&typeof v.task==='string'&&v.task.length>0&&v.task.length<=4000&&typeof v.github==='boolean'&&Array.isArray(v.priorFindings)&&v.priorFindings.length<=3&&v.priorFindings.every(x=>typeof x==='string'&&x.length<=1200)&&Array.isArray(v.selected)&&v.selected.length<=4&&new Set(v.selected.map(x=>x?.qualified)).size===v.selected.length&&v.selected.every(x=>typeof x?.qualified==='string'&&x.qualified.length<=180&&/^[a-f0-9]{64}$/.test(x.hash))&&clean(JSON.stringify(v))===JSON.stringify(v);
+  return !!v&&v.project===p&&v.state==='open'&&typeof v.task==='string'&&v.task.length>0&&v.task.length<=4000&&typeof v.github==='boolean'&&Array.isArray(v.priorFindings)&&v.priorFindings.length<=3&&v.priorFindings.every(x=>typeof x==='string'&&x.length<=1200)&&Array.isArray(v.selected)&&v.selected.length<=4&&new Set(v.selected.map(x=>x?.qualified)).size===v.selected.length&&v.selected.every(x=>typeof x?.qualified==='string'&&x.qualified.length<=180&&/^[a-f0-9]{64}$/.test(x.hash))&&(v.taskRef===undefined||typeof v.taskRef==='string'&&/^[a-f0-9]{24}$/.test(v.taskRef))&&(v.runRef===undefined||typeof v.runRef==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(v.runRef))&&clean(JSON.stringify(v))===JSON.stringify(v);
  }
  async function resumeCommand225(t,turns,parse){
   const intent=resumeIntent225(t);if(!intent)return null;
   const p=FidorlaProjects.id(),previous=lastInterrupted225(turns,p);if(intent==='short'&&!previous)return null;
   const v=(await Storage.get('memory',checkpointKey225(p)))?.value;
-  if(checkpointValid225(v,p)&&(intent==='explicit'||previous===v.task||resumeIntent225(previous)||parse(previous)?.task===v.task))return {mode:'develop',task:v.task,github:v.github,priorFindings:v.priorFindings,resume:v};
+  if(checkpointValid225(v,p)&&(intent==='explicit'||previous===v.task||resumeIntent225(previous)||parse(previous)?.task===v.task)){
+   if(v.taskRef&&v.taskRef!==await FidorlaTaskMemory304.idFor(v.task,p))return {mode:'resume-missing'};
+   return {mode:'develop',task:v.task,github:v.github,priorFindings:v.priorFindings,resume:v};
+  }
   const old=previous&&!resumeIntent225(previous)?parse(previous):null;
   if(['develop','capability-develop'].includes(old?.mode)&&old.task)return {...old,recovered225:true};
   return {mode:'resume-missing'};
@@ -5515,6 +5518,7 @@ const Source234=(()=>{
   await Storage.put('memory',{id:key,value:v});guard(p,signal);
   const got=(await Storage.get('memory',key))?.value;
   if(JSON.stringify(got)!==JSON.stringify(v))throw Error('Arbeitsstand nicht identisch zurückgelesen.');guard(p,signal);
+  if(v.taskRef)await FidorlaTaskMemory304.link(v.taskRef,'developmentCheckpoint',key);
  }
  async function resumeIds225(ix,selected){
   if(!selected.length)return null;
@@ -5606,7 +5610,11 @@ const Source234=(()=>{
  async function develop(task,signal,progress=()=>{},manualIds=null,priorFindings=[],github=false,resume=null){
   const p=FidorlaProjects.id(),emit=(stage)=>{guard(p,signal);progress(stage);};
   task=String(task??'').trim();if(!task||task.length>4000)throw Error('Konkreter Auftrag mit 1–4000 Zeichen erforderlich.');if(clean(task)!==task)throw Error('Auftrag enthält geschützte Daten.');
+  const taskRef=await FidorlaTaskMemory304.ensureRef(task);guard(p,signal);
+  if(!taskRef)throw Error('Auftragsreferenz konnte nicht sicher gespeichert werden.');
+  if(resume?.taskRef&&resume.taskRef!==taskRef)throw Error('Resume-Referenz passt nicht zum Originalauftrag.');
   const checkpoint=resume&&checkpointValid225(resume,p)&&resume.task===task&&resume.github===github?{...resume}:{project:p,state:'open',task,github,priorFindings,selected:[],selection:'',baseHash:null};
+  checkpoint.taskRef=taskRef;checkpoint.runRef=checkpoint.runRef||crypto.randomUUID();
   await storeCheckpoint225(checkpoint,p,signal);
   emit(github?'1/5 · GitHub-Commit und verifizierte Originaldatei lesen':'1/5 · Tatsächliche HTML-Basis und Funktionsregister prüfen');const base=github?await githubBase(signal):await fullBase(signal);guard(p,signal);
   let ids=manualIds,selection=manualIds?'manuell gewählt':null;
@@ -6305,7 +6313,53 @@ const FidorlaTaskMemory304=(()=>{
  }
  async function inventory(){const db=await read();return db.tasks.map(migrate).map(x=>({id:x.id,project:x.project,state:x.state,phase:x.phase,request:x.request,updated:x.updated,attempts:x.attempts,checkpoint:x.checkpoint,artifacts:x.artifacts,events:x.events?.length||0,hasModelResponse:!!x.lastOutput}));}
  async function exportSnapshot(){return JSON.stringify({format:'fidorla-task-memory',version:2,exportedAt:new Date().toISOString(),tasks:(await read()).tasks.map(migrate)},null,2);}
- return Object.freeze({prepare,finish,checkpoint,inventory,exportSnapshot});
+ async function idFor(request,project=FidorlaProjects.id()){
+  const normalized=String(request??'').normalize('NFKC').toLocaleLowerCase('de').replace(/\s+/gu,' ').trim();
+  return normalized?(await sha256Text(project+'\n'+normalized)).slice(0,24):null;
+ }
+ async function ensureRef(request){
+  const project=FidorlaProjects.id(),id=await idFor(request,project);
+  if(!id||typeof request!=='string'||request.length>12000||!isNonSensitiveWorkText(request))return null;
+  const db=await read();db.tasks=db.tasks.map(migrate);
+  let task=db.tasks.find(x=>x.id===id&&x.project===project);
+  if(!task){
+   const now=Date.now();
+   task={id,project,request:clean(request,12000),created:now,updated:now,state:'in_progress',phase:'understanding',checkpoint:{summary:'',nextStep:'Auftrag bearbeiten und nachweisen.',files:[],tests:[],updated:now},artifacts:[],attempts:0,events:[],lastOutput:'',lastError:''};
+   db.tasks.push(task);db.tasks=db.tasks.sort((a,b)=>b.updated-a.updated).slice(0,MAX_TASKS);
+   await write(db);
+  }
+  const restored=(await read()).tasks.find(x=>x.id===id&&x.project===project);
+  if(!restored||restored.request!==clean(request,12000))throw Error('TaskMemory: Auftragsreferenz nicht identisch zurückgelesen.');
+  return id;
+ }
+ async function link(taskRef,kind,reference){
+  const project=FidorlaProjects.id();
+  if(typeof taskRef!=='string'||!/^[a-f0-9]{24}$/.test(taskRef))throw Error('TaskMemory: ungültige TaskRef.');
+  const db=await read(),task=db.tasks.map(migrate).find(x=>x.id===taskRef&&x.project===project);
+  if(!task)throw Error('TaskMemory: zu verknüpfender Auftrag fehlt.');
+  const refs={...(task.refs&&typeof task.refs==='object'&&!Array.isArray(task.refs)?task.refs:{})};
+  if(kind==='developmentCheckpoint'){
+   if(reference!=='source234:checkpoint:'+project)throw Error('TaskMemory: ungültiger Checkpoint-Schlüssel.');
+   const v=(await Storage.get('memory',reference))?.value;
+   if(!v||v.project!==project||v.taskRef!==taskRef)throw Error('TaskMemory: Checkpoint-Referenz nicht bestätigt.');
+   refs.developmentCheckpoint=reference;
+  }else if(kind==='evidence'){
+   if(!reference||typeof reference.evidenceId!=='string')throw Error('TaskMemory: Belegreferenz fehlt.');
+   const proof=await EvidenceJournal327.read(project,reference.evidenceId);
+   if(proof.metadata.taskRef!==taskRef||proof.metadata.runId!==reference.runId||proof.metadata.kind!=='tool_execution')throw Error('TaskMemory: Belegbindung nicht bestätigt.');
+   refs.evidenceIds=[...new Set([...(Array.isArray(refs.evidenceIds)?refs.evidenceIds:[]),reference.evidenceId])].slice(-24);
+   refs.evidenceRuns=[...new Set([...(Array.isArray(refs.evidenceRuns)?refs.evidenceRuns:[]),reference.runId])].slice(-24);
+  }else if(kind==='skill'){
+   const stored=(await Storage.get('memory','skill:rows'))?.value;
+   if(!Array.isArray(stored)||!stored.some(x=>x.project===project&&x.q===reference&&x.taskRef===taskRef&&x.verification==='verified'&&typeof x.evidenceId==='string'))throw Error('TaskMemory: verifizierter Skill nicht zurückgelesen.');
+   refs.skills=[...new Set([...(Array.isArray(refs.skills)?refs.skills:[]),reference])].slice(-24);
+  }else throw Error('TaskMemory: unbekannte Referenzart.');
+  task.refs=refs;await write(db);
+  const restored=(await read()).tasks.find(x=>x.id===taskRef&&x.project===project);
+  if(JSON.stringify(restored?.refs)!==JSON.stringify(refs))throw Error('TaskMemory: Referenz nicht identisch zurückgelesen.');
+  return true;
+ }
+ return Object.freeze({prepare,finish,checkpoint,inventory,exportSnapshot,idFor,ensureRef,link});
 })();
 
 const CognitiveEngine=(()=>{
