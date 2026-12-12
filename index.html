@@ -2965,7 +2965,8 @@ const ExperienceTransfer296=(()=>{
 	if(!t||WorkContinuity293.explicitContinue295(t)||/^(?:erstelle|baue|programmiere|entwickle|schreibe|generiere|zeichne|öffne|starte|lösche|ändere|implementiere|teste)\b/iu.test(t))return false;
 	const ask=/\?|^(?:was|wie|welch\w*|warum|wodurch|erkläre|beschreibe|reflektiere|werte|leite|nenne|gib)\b/iu.test(t);
 	const own=/\b(?:gelernt|lernen|lernerfahr\w*|lernmetho\w*|erfahr\w*|erkenntni\w*|entwicklungsprinzip\w*|entwicklungsregeln|lernstrategie\w*|transfer|übertrag\w*|verallgemeiner\w*)\b/iu.test(t);
-	return ask&&own&&/\b(?:du|dein\w*|dich|dir|fidorla|entwickl\w*|werkzeug\w*|ander\w*|aufgab\w*|künftig|allgemein\w*|übertrag\w*)\b/iu.test(t);
+	const prospective=/\b(?:künftig|zukünftig|zukünftige\w*|vergleichbare\w*|aneignen|optimier\w*|einsetz\w*|nutzen|bearbeiten|erstellen|entwickeln|anwenden|möglichkeiten|ressourcen\w*)\b/iu.test(t);
+	return ask&&own&&!prospective&&/\b(?:du|dein\w*|dich|dir|fidorla|entwickl\w*|werkzeug\w*|ander\w*|aufgab\w*|allgemein\w*|übertrag\w*)\b/iu.test(t);
  }
  // Planning asks for a future method, not for execution or a historical work comparison.
  function planningIntent(t){
