@@ -897,17 +897,18 @@ const EvidenceJournal327=(()=>{
   const {raw,...metadata}=value;
   return {metadata,data:JSON.parse(raw),raw};
  }
- async function save({project,requestHash,runId,kind,term,requestId,data}){
+ async function save({project,requestHash,runId,kind,term,requestId,data,taskRef=null}){
   current(project);
   if(!['source','source_inventory','source_search','source_inspect','source_read','tool_execution'].includes(kind))throw Error('Evidence Journal: Werkzeugtyp nicht freigegeben');
   if(typeof requestHash!=='string'||!/^[a-f0-9]{64}$/.test(requestHash)||typeof runId!=='string'||!uuid.test(runId))throw Error('Evidence Journal: Auftragsbindung ungültig');
+  if(taskRef!==null&&(typeof taskRef!=='string'||!/^[a-f0-9]{24}$/.test(taskRef)))throw Error('Evidence Journal: TaskRef ungültig');
   if(!data||typeof data!=='object')throw Error('Evidence Journal: Host-Rückgabe fehlt');
   const raw=JSON.stringify(data);
   if(typeof raw!=='string'||!isNonSensitiveWorkText(raw))throw Error('Evidence Journal: vertraulicher oder ungültiger Beleg');
   const bytes=enc.encode(raw);
   if(bytes.byteLength>4*1024*1024)throw Error('Evidence Journal: Beleg überschreitet 4 MiB');
   const sha256=await sha256Bytes(bytes),evidenceId=crypto.randomUUID(),time=Date.now();
-  const entry={schema:1,evidenceId,project,requestHash,runId,kind,term:String(term).slice(0,180),requestId:String(requestId).slice(0,120),sourceId:typeof data.id==='string'?data.id:null,sourceSha:typeof data.sha256==='string'?data.sha256:null,offset:Number.isSafeInteger(data.offset)?data.offset:null,length:bytes.byteLength,sha256,time};
+  const entry={schema:1,evidenceId,project,requestHash,runId,kind,term:String(term).slice(0,180),requestId:String(requestId).slice(0,120),sourceId:typeof data.id==='string'?data.id:null,sourceSha:typeof data.sha256==='string'?data.sha256:null,offset:Number.isSafeInteger(data.offset)?data.offset:null,length:bytes.byteLength,sha256,time,...(taskRef?{taskRef}:{})};
   await Storage.journalCommit327({id:recordKey(project,evidenceId),value:{...entry,raw}},indexKey(project,requestHash),entry);
   const restored=await read(project,evidenceId);
   if(restored.raw!==raw||restored.metadata.sha256!==sha256)throw Error('Evidence Journal: Rücklesevergleich fehlgeschlagen');
@@ -915,15 +916,17 @@ const EvidenceJournal327=(()=>{
   if(!index?.entries?.some(x=>x.evidenceId===evidenceId&&x.sha256===sha256))throw Error('Evidence Journal: Index nicht verifiziert');
   return {status:'verified',id:evidenceId,sha256};
  }
- async function saveExecution(project,task,runId,receipt,signal){
+ async function saveExecution(project,task,runId,receipt,signal,taskRef=null){
   current(project);signal?.throwIfAborted();
   if(!receipt||typeof receipt.id!=='string'||!receipt.id||typeof receipt.toolId!=='string'||typeof receipt.method!=='string'||!Object.hasOwn(receipt,'result'))throw Error('P20: Ausführungsbeleg unvollständig');
   if(!receipt.toolId.startsWith('host:')&&(!Number.isInteger(receipt.version)||receipt.version<1||!/^[a-f0-9]{64}$/.test(receipt.sourceHash||'')||!/^[a-f0-9]{64}$/.test(receipt.inputHash||'')))throw Error('P20: Versions- oder Hashbindung fehlt');
   const requestHash=await sha256Text(task);current(project);signal?.throwIfAborted();
-  const proof=await save({project,requestHash,runId,kind:'tool_execution',term:receipt.method,requestId:receipt.id,data:receipt});
+  if(taskRef&&taskRef!==await FidorlaTaskMemory304.idFor(task,project))throw Error('P20: TaskRef weicht vom Originalauftrag ab');
+  const proof=await save({project,requestHash,runId,kind:'tool_execution',term:receipt.method,requestId:receipt.id,data:receipt,taskRef});
   current(project);signal?.throwIfAborted();
   const restored=await read(project,proof.id);
-  if(restored.metadata.runId!==runId||restored.metadata.requestHash!==requestHash||restored.metadata.requestId!==receipt.id||restored.metadata.kind!=='tool_execution'||restored.raw!==JSON.stringify(receipt))throw Error('P20: Auftragsbindung nicht bestätigt');
+  if(restored.metadata.runId!==runId||restored.metadata.requestHash!==requestHash||restored.metadata.requestId!==receipt.id||restored.metadata.kind!=='tool_execution'||restored.raw!==JSON.stringify(receipt)||(taskRef&&restored.metadata.taskRef!==taskRef))throw Error('P20: Auftragsbindung nicht bestätigt');
+  if(taskRef)await FidorlaTaskMemory304.link(taskRef,'evidence',{runId,evidenceId:proof.id});
   return proof;
  }
  async function recent(project,requestHash,limit=6){
@@ -2278,8 +2281,24 @@ const eligible=t=>safe(t)&&/^(?:was (?:ist|sind|bedeutet)|wie funktioniert|warum
 function stats(){ $('skillStats').textContent=rows.length+' lokale Skills · '+rows.reduce((n,r)=>n+(r.hits||0),0)+' Wiederverwendungen'; }
 async function init(){enabled=(await Storage.get('memory','skill:enabled'))?.value!==false;rows=((await Storage.get('memory','skill:rows'))?.value||[]);if(!Array.isArray(rows))rows=[];rows=rows.filter(r=>r&&typeof r.q==='string'&&typeof r.answer==='string');$('skillEnabled').checked=enabled;stats()}
 async function persist(){await Storage.put('memory',{id:'skill:rows',value:rows});stats()}
-async function learn(t,answer,toolId=null){if(!enabled||!eligible(t)||typeof answer!=='string'||answer.length>12000||Vault.redact(answer)!==answer||/\b(?:REFUSED|fehlgeschlagen|nicht ausgeführt|nicht helfen|nicht verfügbar|sichere kreative Alternative(?:n)?)\b/i.test(answer))return;const q=norm(t);rows=rows.filter(r=>r.q!==q);rows.push({q,keywords:words(t),answer,toolId,project:FidorlaProjects.id(),time:Date.now(),hits:0});await persist()}
-async function recall(t){if(!enabled||!eligible(t))return null;const q=norm(t),r=rows.find(x=>x.q===q&&x.project===FidorlaProjects.id());if(r){if(r.toolId){const tool=await Storage.get('tools',r.toolId);if(!tool)return null;Forge.show(tool)}r.hits=(r.hits||0)+1;await persist().catch(()=>{});return 'Lokal wiederverwendet · 0 API-Tokens\n'+r.answer}const w=new Set(words(t));const candidate=rows.filter(x=>x.project===FidorlaProjects.id()&&Array.isArray(x.keywords)).map(x=>({x,score:x.keywords.filter(k=>w.has(k)).length/Math.max(w.size,x.keywords.length,1)})).sort((a,b)=>b.score-a.score)[0];if(candidate?.score>=.85&&await Modal.confirm('Ähnliche gespeicherte Aufgabe gefunden:\n'+candidate.x.q+'\nVorhandenes Ergebnis verwenden?')){const r=candidate.x;if(r.toolId){const tool=await Storage.get('tools',r.toolId);if(!tool)return null;Forge.show(tool)}r.hits=(r.hits||0)+1;await persist().catch(()=>{});return 'Lokal wiederverwendet · 0 API-Tokens\n'+r.answer}return null}
+async function learn(t,answer,toolId=null,meta=null){
+ if(!enabled||!eligible(t)||typeof answer!=='string'||answer.length>12000||Vault.redact(answer)!==answer||/\b(?:REFUSED|fehlgeschlagen|nicht ausgeführt|nicht helfen|nicht verfügbar|sichere kreative Alternative(?:n)?)\b/i.test(answer))return;
+ const project=FidorlaProjects.id(),q=norm(t);
+ const row={q,keywords:words(t),answer,toolId,project,time:Date.now(),hits:0,verification:'unverified'};
+ if(toolId&&meta?.taskRef&&meta?.evidenceId){
+  const proof=await EvidenceJournal327.read(project,meta.evidenceId);
+  if(proof.metadata.kind!=='tool_execution'||proof.metadata.taskRef!==meta.taskRef||proof.metadata.requestHash!==await sha256Text(t)||proof.data.toolId!==toolId||await FidorlaTaskMemory304.idFor(t,project)!==meta.taskRef)throw Error('SkillBrain: Execution-Evidence nicht passend zum Auftrag.');
+  row.taskRef=meta.taskRef;row.evidenceId=meta.evidenceId;row.verification='verified';
+ }
+ if(rows.some(r=>r.q===q&&r.project===project&&r.verification==='verified')&&row.verification!=='verified')return;
+ rows=rows.filter(r=>r.q!==q||r.project!==project);rows.push(row);await persist();
+ if(row.verification==='verified'){
+  const restored=(await Storage.get('memory','skill:rows'))?.value;
+  if(!Array.isArray(restored)||!restored.some(r=>r.q===q&&r.project===project&&r.evidenceId===row.evidenceId&&r.verification==='verified'))throw Error('SkillBrain: verifizierter Skill nicht zurückgelesen.');
+  await FidorlaTaskMemory304.link(row.taskRef,'skill',q);
+ }
+}
+async function recall(t){if(!enabled||!eligible(t))return null;const q=norm(t),r=rows.find(x=>x.q===q&&x.project===FidorlaProjects.id());if(r){if(r.toolId&&r.verification!=='verified'&&!await Modal.confirm('Gespeichertes Werkzeug ohne bestätigten Ausführungsbeleg wiederverwenden?'))return null;if(r.toolId){const tool=await Storage.get('tools',r.toolId);if(!tool)return null;Forge.show(tool)}r.hits=(r.hits||0)+1;await persist().catch(()=>{});return 'Lokal wiederverwendet · 0 API-Tokens\n'+r.answer}const w=new Set(words(t));const candidate=rows.filter(x=>x.project===FidorlaProjects.id()&&Array.isArray(x.keywords)).map(x=>({x,score:x.keywords.filter(k=>w.has(k)).length/Math.max(w.size,x.keywords.length,1)})).sort((a,b)=>b.score-a.score)[0];if(candidate?.score>=.85&&await Modal.confirm('Ähnliche gespeicherte Aufgabe gefunden:\n'+candidate.x.q+'\nVorhandenes Ergebnis verwenden?')){const r=candidate.x;if(r.toolId){const tool=await Storage.get('tools',r.toolId);if(!tool)return null;Forge.show(tool)}r.hits=(r.hits||0)+1;await persist().catch(()=>{});return 'Lokal wiederverwendet · 0 API-Tokens\n'+r.answer}return null}
 $('skillEnabled').onchange=async()=>{enabled=$('skillEnabled').checked;await Storage.put('memory',{id:'skill:enabled',value:enabled})};$('skillClear').onclick=async()=>{if(await Modal.confirm('Alle gelernten Skills löschen? Werkzeuge bleiben erhalten.')){rows=[];await persist()}};async function recallExact(t){if(!enabled||!safe(t)||!/^(?:was (?:ist|sind|bedeutet)|wie funktioniert|erkläre|definiere)\b/i.test(t))return null;const r=rows.find(x=>x.q===norm(t)&&x.project===FidorlaProjects.id()&&!x.toolId&&Date.now()-x.time>=0&&Date.now()-x.time<=7*86400000);if(!r)return null;r.hits=(r.hits||0)+1;await persist().catch(()=>{});return 'Gespeicherte Antwort (nicht erneut fachlich geprüft):\n'+Evidence75.guard(r.answer,t)}return {init,learn,recall,recallExact};})();
 
 const FidorlaAdaptiveFallback=(()=>{
@@ -7025,7 +7044,9 @@ async function run(t,p,signature,signal,onReceipt=null){
  try{
   const result=await Standard223.dispatch(tool.id,method,input,signal);guard();
   if(!result?.id||result.toolId!==tool.id||result.method!==method||result.version!==candidate.version+1||result.sourceHash!==sourceHash||!Object.hasOwn(result,'result'))throw Error('Produktive Rückgabe nicht eindeutig an die gebaute Version gebunden.');
-  const proof=await EvidenceJournal327.saveExecution(project,t,crypto.randomUUID(),result,signal);guard();
+  const taskRef=await FidorlaTaskMemory304.ensureRef(t);guard();
+  const proof=await EvidenceJournal327.saveExecution(project,t,crypto.randomUUID(),result,signal,taskRef);guard();
+  if(taskRef)await SkillBrain.learn(t,'Lokales Werkzeug: '+tool.name,tool.id,{taskRef,evidenceId:proof.id});
   if(typeof onReceipt==='function')onReceipt(result);
   const proofText=' · EvidenceID '+proof.id+' · Beleg-SHA-256 '+proof.sha256;
   return prefix+'\n\nTatsächliche Rückgabe für den ursprünglichen Auftrag:\n'+JSON.stringify(result.result,null,2)+'\n\nAusführungsnachweis · '+result.toolId+' / '+result.method+' · RequestID '+result.id+' · Quellcode-SHA-256 '+result.sourceHash+' · Eingabe-SHA-256 '+result.inputHash+proofText+'. Fachliche Ergebnisqualität nicht automatisch bestätigt.';
@@ -7102,7 +7123,8 @@ function compare(expected,receipt){
 		if(plan.toolId==='host:text'&&!await Modal.confirm('Lokale Textmessung für diesen Auftrag ausführen?',{details:JSON.stringify(plan.input,null,2),signal}))throw Error('Werkzeugaufruf nicht freigegeben.');
 		const r=await Standard223.dispatch(plan.toolId,plan.method,plan.input,signal);guard();
 		if(!r?.id||r.toolId!==plan.toolId||r.method!==plan.method||!Object.hasOwn(r,'result')||(r.toolId!=='host:text'&&(!r.sourceHash||!r.inputHash)))throw Error('Rückgabe nicht eindeutig an die ausgeführte Methode gebunden.');
-		const proof=await EvidenceJournal327.saveExecution(project,t,crypto.randomUUID(),r,signal);guard();
+		const taskRef=await FidorlaTaskMemory304.ensureRef(t);guard();
+		const proof=await EvidenceJournal327.saveExecution(project,t,crypto.randomUUID(),r,signal,taskRef);guard();
 		receipt=r;detail='Registrierte Methode tatsächlich ausgeführt und Nachweis zurückgelesen. EvidenceID '+proof.id+' · Beleg-SHA-256 '+proof.sha256;
 	 }
 	}catch(e){guard();detail='Werkzeugprüfung nicht abgeschlossen: '+Vault.redact(String(e.message||e.name));}
