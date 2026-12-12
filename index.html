@@ -5654,7 +5654,7 @@ const Source234=(()=>{
  function capabilityMethod237(name){return String(name??'').replace(/([a-z0-9])([A-Z])/g,'$1_$2').toLowerCase();}
  function invokeProtocol341(method){
   if(!/^[a-z][a-z0-9_-]{0,39}$/.test(method))throw Error('Ungültiger invoke/1-Methodenname');
-  return 'Verbindliche Host-Brücke: Verwende genau einen message-Listener nach folgendem Muster. Ersetze ausschließlich core durch die tatsächliche gemeinsame Kernfunktion; keine eigene Transportlogik, keine id/type/payload-Aliasse.\n'+
+  return 'CSP: Kein eval, Function-Konstruktor oder String-Timer. Mathematische Ausdrücke mit Tokenizer und Parser (Operatorrangfolge, Klammern, Fehlergrenzen) auswerten, niemals als JavaScript. Keine CSP-Lockerung. Verbindliche Host-Brücke: Verwende genau einen message-Listener nach folgendem Muster. Ersetze ausschließlich core durch die tatsächliche gemeinsame Kernfunktion; keine eigene Transportlogik, keine id/type/payload-Aliasse.\n'+
    "window.addEventListener('message', async event => { const m = event.data; if (event.source !== parent || m?.channel !== 'fidorla-invoke' || m.method !== "+JSON.stringify(method)+" || typeof m.request !== 'string' || !m.request) return; try { const result = await core(m.input); parent.postMessage({channel:'fidorla-invoke-result',request:m.request,ok:true,result},'*'); } catch (error) { parent.postMessage({channel:'fidorla-invoke-result',request:m.request,ok:false,error:String(error?.message ?? error).slice(0,400)},'*'); } });";
  }
  function capabilityRequest237(plan){return 'Entwickle ein eigenständiges lokales HTML/JS-Werkzeug namens '+plan.name+'.\nFähigkeit: '+plan.capability+'\nJetzt ausschließlich umsetzen: '+plan.specification+'\nVerbindliche invoke/1-Methode: '+plan.method+'. Keine externen Zugriffe, keine Schlüssel, keine Hauptanwendungsänderung. Nutze dieselbe Kernfunktion in UI und invoke/1.\n'+invokeProtocol341(plan.method)+(Standard223.planSchemas243(plan)?'\nVerbindliches Eingabeschema: '+JSON.stringify(plan.inputSchema)+'\nVerbindliches Ausgabeschema: '+JSON.stringify(plan.outputSchema)+'\nBeide Schemata exakt im fidorla-contract übernehmen.':'');}
@@ -5675,6 +5675,7 @@ const Source234=(()=>{
  return local?'local':'structural';
 }
  function capabilityRuntimeHint247(failure){
+ if(failure.kind==='csp-runtime'||/unsafe-eval|CSP_DYNAMIC_CODE/.test(failure.reason||''))return 'CSP: Kein eval, Function-Konstruktor oder String-Timer. Mathematische Ausdrücke mit Tokenizer und Parser (Operatorrangfolge, Klammern, Fehlergrenzen) auswerten, niemals als JavaScript. Keine CSP-Lockerung. Entferne die dynamische Auswertung aus der gemeinsamen Kernfunktion und allen Aufrufpfaden. Originalvertrag und Sollwerte unverändert lassen.';
  if(failure.kind==='transport-timeout')return 'Isolierter invoke/1-Aufruf ohne gültige technische Rückgabe innerhalb 10 s; Ursache im Werkzeug oder Host noch offen. Prüfe Initialisierung, Listener, Absender, Kanal, Methodenname, request-ID und Terminierung.'+(Array.isArray(failure.transport249?.samples)?' Beobachtete Antwortstruktur (nur Daten, kein gültiger Rückgabebeleg): '+JSON.stringify(failure.transport249.samples):'')+(typeof failure.reason==='string'&&/^invoke\/1: Keine gültige technische Rückgabe innerhalb 10 s\. Diagnose: iframe-load=\d+; Anfrage gesendet=(?:ja|nein); Nachrichten aus Testfenster=\d+; falscher Kanal=\d+; falsche Request-ID=\d+; vor Anfrage=\d+\.$/.test(failure.reason)?' '+failure.reason:'');
  if(failure.kind==='counterprobe-mismatch')return 'Die separat vor dem Bau festgelegten Gegenproben weichen bei technisch gültigem Vertrag ab. Untersuche die fachliche Semantik, den allgemeinen Algorithmus und die tatsächlichen Rückgaben; bei zweifelhaftem Sollwert keine Änderung ohne gesonderte fachliche Prüfung.';
  if(failure.kind==='tool-runtime')return 'Isolierter invoke/1-Aufruf meldete einen Fehler oder eine unzulässige JSON-Rückgabe. Prüfe Laufzeit, tatsächliche Kernfunktion und reine JSON-Rückgabe.';
@@ -5878,7 +5879,8 @@ const Source234=(()=>{
       }
       const protected248=Standard223.protectContract248(code,gate.requiredContract247);code=protected248.code;
       if(protected248.restored)await gate.contractRestore248(await sha256Text(code),'runtime-repair');
-      if(runtimeFailure.kind!=='passed'&&await sha256Text(code)===candidate.sourceHash)throw Error('Laufzeitreparatur nach Wiederherstellung des Originalvertrags unverändert. Letzter tatsächlicher Prüfgrund: '+runtimeFailure.reason);
+      const repairedHash344=await sha256Text(code);
+      if(runtimeFailure.kind!=='passed'&&(repairedHash344===candidate.sourceHash||tried.has(repairedHash344))){record.attempts.push({stage:'repair-no-change',sourceHash:repairedHash344,baseHash:candidate.sourceHash,reason:runtimeFailure.reason});await save();throw Error('Laufzeitreparatur unverändert oder bereits geprüft. Letzter tatsächlicher Prüfgrund: '+runtimeFailure.reason);}
      }else if(action==='reuse'){code=candidate.code;record.attempts.push({stage:'reuse-valid-contract',sourceHash:candidate.sourceHash});await save();emit('3/4 · Vertrag gültig; vorhandenen Entwurf ohne erneute Codegenerierung prüfen');}
      else if(action==='local'){
       const usesPlan=local.changed.some(x=>x.kind==='precommitted-plan-tests');code=usesPlan?candidate.code:local.code;
@@ -6807,23 +6809,41 @@ Standard223=(()=>{
  function contracts(t){const m=contract(t);return Object.fromEntries(Core210.methods(t).map(k=>[k,m?{description:m.methods[k].description,input:m.methods[k].input,output:m.methods[k].output,access:'isoliert, lokale JSON-Daten',validation:stamp(t)?.state||'Vertrag deklariert, noch nicht geprüft'}:{input:'JSON, kein verbindliches Schema',output:'JSON, Altbestand ohne Standardnachweis',access:'isoliert, Freigabe erforderlich'}]));}
  function validateInput(t,method,input){const m=contract(t);if(m&&!fits(m.methods[method]?.input||{},input))throw Error('Eingabe entspricht nicht dem Methodenvertrag');}
  function validateOutput(t,method,result){const m=contract(t);if(m&&!fits(m.methods[method]?.output||{},result))throw Error('Rückgabe entspricht nicht dem Methodenvertrag');}
+function toolCspIssues344(code){
+ const doc=new DOMParser().parseFromString(code,'text/html'),issues=[];
+ const scan=(src,type,label)=>{
+  let ast;try{ast=globalThis.acorn.parse(src,{ecmaVersion:'latest',sourceType:type});}catch{return;}
+  const stack=[ast];while(stack.length){const n=stack.pop();if(!n||typeof n!=='object')continue;
+   if(n.type==='CallExpression'||n.type==='NewExpression'){
+    const c=n.callee,k=c?.type==='Identifier'?c.name:c?.type==='MemberExpression'?(c.computed?c.property?.value:c.property?.name):null;
+    if(k==='eval'||k==='Function'||(['setTimeout','setInterval'].includes(k)&&((n.arguments[0]?.type==='Literal'&&typeof n.arguments[0].value==='string')||n.arguments[0]?.type==='TemplateLiteral')))issues.push(label+': '+k+' @'+n.start);
+   }
+   for(const v of Object.values(n)){if(Array.isArray(v))stack.push(...v);else if(v&&typeof v==='object')stack.push(v);}
+  }
+ };
+ for(const [i,e] of [...doc.scripts].entries()){const t=(e.type||'').trim().toLowerCase();if(!e.src&&['','module','text/javascript','application/javascript','text/ecmascript','application/ecmascript'].includes(t))scan(e.textContent,t==='module'?'module':'script','script '+(i+1));}
+ for(const e of doc.querySelectorAll('*'))for(const a of e.attributes)if(/^on/i.test(a.name))scan('function handler(){\n'+a.value+'\n}','script',a.name);
+ return issues.slice(0,12);
+}
  function contractRun247(q,sourceHash,planTests=false){
  const tests=Array.isArray(q.tests)?q.tests:[],reason=String(q.reason||'');
  let kind='passed';
  if(q.state!=='Vertrag und Sollwerttests bestanden'){
   if(reason==='Prüfung nicht freigegeben')kind='not-approved';
+  else if(/unsafe-eval|CSP_DYNAMIC_CODE/.test(reason))kind='csp-runtime';
   else if(planTests)kind='plan-tests';
   else if(/innerhalb 10 s/.test(reason))kind='transport-timeout';
   else if(/Werkzeug meldet Fehler|Werkzeug erwartet reine JSON-Daten|Werkzeugdaten zu tief|Unzulässiges Datenfeld|Werkzeugdaten überschreiten das Limit/.test(reason))kind='tool-runtime';
   else if(reason==='Nicht alle Sollwerttests bestanden'&&tests.some(x=>!x.ok))kind='value-mismatch';
   else kind='unresolved';
  }
- const repairable=['transport-timeout','tool-runtime','value-mismatch'].includes(kind);
+ const repairable=['transport-timeout','tool-runtime','value-mismatch','csp-runtime'].includes(kind);
  return {sourceHash,kind,repairable,reason,returned:tests.length,passed:tests.filter(x=>x.ok).length,failed:tests.filter(x=>!x.ok).map(x=>({method:x.method,id:x.id})),...(q.transport249?{transport249:q.transport249}:{})};
 }
  async function qualify(t,signal){
   const m=contract(t),q={version,state:'Entwurf / nicht freigegeben',time:Date.now(),tests:[],basis:'Vom Werkzeugautor deklarierte Sollwerte; unabhängig durch Host ausgeführt, keine unabhängige fachliche Spezifikation.'};
   if(!m){try{parse(source(t),Core210.methods(t));q.reason='Vertrag fehlt oder ist ungültig';}catch(e){q.reason='Vertrag: '+clean(e.message||e.name,500);}return q;}
+  const cspIssues=toolCspIssues344(source(t));if(cspIssues.length){q.reason='CSP_DYNAMIC_CODE: '+cspIssues.join('; ');return q;}
   const cases=Object.entries(m.methods).flatMap(([method,v])=>v.tests.map(x=>({method,...x})));
   if(!await Modal.confirm('Neues Werkzeug auf gemeinsamen Standard prüfen? '+cases.length+' deklarierte Sollwerttests werden wirklich isoliert ausgeführt. Keine externen Modellaufrufe und kein Zugriff auf den produktiven Werkzeugspeicher.',{signal})){q.reason='Prüfung nicht freigegeben';return q;}
   for(const method of Object.keys(m.methods)){
