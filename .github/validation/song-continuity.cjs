@@ -48,7 +48,10 @@ function fixture(){
    return f.model(packet,opts);
   }};
  const api=new Function(...Object.keys(env),code)(...Object.values(env));
- const f={...api,planning:[],planner:()=>({goals:[{field:'lyrics',before:'The room is shining bright',problem:'Generic ending',action:'End on the dancing pickle and a punchline'}]}),chat:env.memory.turns,consents,answers,db,calls,review:()=>pass,model:x=>blocks(parts(x.work.title,125)),
+ const f={...api,planning:[],planner:x=>({goals:x.criteria.map((key,i)=>({
+  key,field:'lyrics',preserve:i>0,before:i?'[Chorus]':'The room is shining bright',
+  problem:i?'Chorus remains useful':'Generic ending',action:i?'Preserve the chorus marker for '+key:'End on the dancing pickle and a punchline'
+ }))}),chat:env.memory.turns,consents,answers,db,calls,review:()=>pass,model:x=>blocks(parts(x.work.title,125)),
   active:()=>db.get('core210:work:p').value,
   plan:(t,h=chat)=>api.Core210.songPlan(t,h,'p'),
   run:async plan=>{
@@ -365,7 +368,7 @@ test('Original Dancing Cucumber V2 must deliver revised lyrics and stored musica
  f.db.set('core210:experiences',{id:'core210:experiences',value:[{id:'p27',text:pref,scope:'projektübergreifend'}]});
  const revised=[cucumber,'145 BPM, E major, 4/4, rock and roll with slap bass','[Verse]\nThe pickle jumped the counter with a rhythm in his shoes\nHe took the diner floor and shook the mustard loose\n[Chorus]\nDancing Cucumber, spin me round tonight\nWe got the whole jar jumping in the jukebox light'];
  f.model=x=>x.creativeExperiences.some(y=>y.text===pref)&&x.goals?.[0].before==='The room is shining bright'?blocks(revised):'missing preference or plan';
- f.review=x=>({...pass,evidence:[{improved:x.parts[2]===revised[2],after:'We got the whole jar jumping in the jukebox light',benefit:'The jar punchline completes the pickle image'}]});
+ f.review=x=>({...pass,evidence:x.goals.map(({key},i)=>({key,improved:!i,after:i?'[Chorus]':'We got the whole jar jumping in the jukebox light',benefit:i?'Preserves the chorus':'The jar punchline completes the pickle image'})),applications:[{ref:'core210:experiences/p27',after:'145 BPM, E major, 4/4',effect:'Tempo, key and meter specified'}]});
  await f.send(t);
  assert.equal(f.answers.at(-1),blocks(revised));
  assert.equal(f.active().workId,v1.workId);
@@ -454,4 +457,40 @@ test('Lector rejection is distinguished from a locally unchanged reply',async()=
  await f.send(originalV2);
  assert.match(f.answers.at(-1),/Lektorat: Keine Änderung/);
  assert.equal(f.active().versions.length,1);
+});
+test('P28: two changed lines cannot satisfy an outstanding style dependency',async()=>{
+ const f=fixture();await f.send(order);
+ const base=f.active().versions[0],planner=f.planner;
+ f.planner=x=>{
+  const result=planner(x);
+  result.goals[0]={key:x.criteria[0],field:'style',before:'125 BPM',problem:'Tempo lacks swing',action:'Define swing and tonality',preserve:false};
+  return result;
+ };
+ f.model=x=>blocks([x.work.title,x.work.parts[1],x.work.parts[2].replace('We light the stage tonight','A pickle spins tonight').replace('The room is shining bright','The jar catches the light')]);
+ await f.send(originalV2);
+ assert.match(f.answers.at(-1),/Änderungen fehlen in style/);
+ assert.equal(f.active().versions.length,1);
+ assert.deepEqual(f.active().versions[0],base);
+});
+test('P28: a first draft citing a tempo alone cannot claim to include key and meter',async()=>{
+ const f=fixture();await f.send(order);
+ const id='core210:experiences';
+ f.db.set(id,{id,value:[{id:'tempo',text:'Grundsätzlich sollen meine Style-Prompts BPM, Tonart und Taktart enthalten.',scope:'projektübergreifend'}]});
+ f.model=x=>blocks([cucumber,x.issue?'145 BPM, E major, 4/4, swing drums and vocals':'145 BPM, swing drums and vocals',x.work.parts[2].replace('The room is shining bright','The jar jumps in the light')]);
+ f.review=x=>({...pass,evidence:x.goals.map(g=>({key:g.key,improved:!g.preserve,after:g.preserve?g.before:'The jar jumps in the light',benefit:'Character-specific punchline'})),
+  applications:[{ref:id+'/tempo',after:'145 BPM',effect:'Tempo, key and meter'}]});
+ await f.send(originalV2);
+ assert.equal(f.calls.length,3);
+ assert.match(f.calls[2].issue,/Taktart.*Tonart/);
+ assert.match(f.calls[2].draft,/The jar jumps/);
+ assert.equal(f.active().versions.length,2);
+ assert.equal(f.active().versions[1].qualityReview.applications[0].ref,id+'/tempo');
+});
+test('P28: a single ungrounded dimension cannot stand in for the full optimization plan',async()=>{
+ const f=fixture();await f.send(order);
+ const original=f.planner;
+ f.planner=x=>({goals:original(x).goals.slice(0,1)});
+ await f.send(originalV2);
+ assert.match(f.answers.at(-1),/Änderungsplan/);
+ assert.equal(f.calls.length,1);
 });

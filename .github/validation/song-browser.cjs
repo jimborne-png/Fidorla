@@ -24,12 +24,21 @@ const {chromium}=require('playwright');
   if(!x.creativeExperiences.some(e=>e.text.includes('Tonart'))||!x.work.parts[2].includes('The room is shining bright'))throw Error('Missing source or preference');
   return JSON.stringify({goals:[
    {field:'style',before:'pop drums and vocals',problem:'No rock and roll pulse',action:'Specify tempo, key, meter and slap bass'},
-   {field:'lyrics',before:'The room is shining bright',problem:'Generic chorus',action:'End on a pickle jar punchline'}
-  ]});
+   {field:'lyrics',before:'The room is shining bright',problem:'Generic chorus',action:'End on a pickle jar punchline'},
+   {field:'lyrics',before:'We keep the rhythm in our hands',problem:'Abstract description',action:'Syncopate the pickle action'},
+   {field:'lyrics',before:'[Chorus]',problem:'Recognizable chorus',action:'Preserve chorus after verse'},
+   {field:'lyrics',before:'[Verse]',problem:'Missing bass cue',action:'Match the slap bass to the verse'}
+  ].map((g,i)=>({...g,key:x.criteria[i],preserve:i===3}))});
  }
  if(opts.songReview)return JSON.stringify({identity:true,language:true,changes:x.mode==='revise',format:true,
-  evidence:[{improved:true,after:'145 BPM, E major, 4/4',benefit:'Concrete rhythmic and tonal direction'},
-   {improved:true,after:'whole jar jumping',benefit:'The jar image pays off the cucumber premise'}]});
+  evidence:[
+   ['145 BPM, E major, 4/4','Concrete rhythmic and tonal direction'],
+   ['whole jar jumping','The jar image pays off the cucumber premise'],
+   ['shook the mustard loose','Accented verbs give the line a beat'],
+   ['[Chorus]','Chorus follows verse'],
+   ['[Verse: slap bass on the offbeats]','Direction matches instrumentation']
+  ].map(([after,benefit],i)=>({key:x.goals?.[i].key,after,benefit,improved:i!==3})),
+  applications:x.memoryRefs?[{ref:x.memoryRefs.find(m=>m.type==='Präferenz').ref,after:'145 BPM, E major, 4/4',effect:'Tempo, key and meter specified'}]:[]});
  if(x.mode==='revise'&&(!x.goals?.[1].action.includes('punchline')||x.work.parts[2].includes('whole jar jumping')))throw Error('Plan or base missing');
  if(x.mode==='revise'&&!x.issue)return x.work.parts.map(v=>'\x60\x60\x60text\n'+v+'\n\x60\x60\x60').join('\n\n');
  log.push([x.work?.title,x.work?.revision,x.currentUserMessage]);
@@ -37,7 +46,7 @@ const {chromium}=require('playwright');
  const title=x.work.title;
  const useDefaults=x.creativeExperiences.some(e=>e.text.includes('Tonart'));
  const parts=x.work.revision?[title,useDefaults?'145 BPM, E major, 4/4, rock and roll with slap bass':'rock',
- '[Verse]\nThe pickle jumped the counter with a rhythm in his shoes\nHe took the diner floor and shook the mustard loose\n[Chorus]\nDancing Cucumber, spin me round tonight\nWe got the whole jar jumping in the jukebox light']:[title,110+' BPM, pop drums and vocals, rock and roll guitar','[Verse]\nThe pickle dances in the diner tonight\nWe keep the rhythm in our hands\n[Chorus]\n'+title+'\nThe room is shining bright'];
+ '[Verse: slap bass on the offbeats]\nThe pickle jumped the counter with a rhythm in his shoes\nHe took the diner floor and shook the mustard loose\n[Chorus]\nDancing Cucumber, spin me round tonight\nWe got the whole jar jumping in the jukebox light']:[title,110+' BPM, pop drums and vocals, rock and roll guitar','[Verse]\nThe pickle dances in the diner tonight\nWe keep the rhythm in our hands\n[Chorus]\n'+title+'\nThe room is shining bright'];
  return parts.map(x=>'\x60\x60\x60text\n'+x+'\n\x60\x60\x60').join('\n\n');
  };
  const approvals=[];
@@ -75,7 +84,7 @@ const {chromium}=require('playwright');
  assert.equal(revision[0],'Dancing Cucumber');
  assert.match(revision[1],/145 BPM, E major, 4\/4/);
  assert.notEqual(revision[2],draft[2]);
- assert.match(revision[2],/\[Verse\][\s\S]+\[Chorus\][\s\S]+jukebox light$/);
+ assert.match(revision[2],/\[Verse: slap bass on the offbeats\][\s\S]+\[Chorus\][\s\S]+jukebox light$/);
  assert.doesNotMatch(data.log.at(-2),/Lokale Prüfung|IndexedDB/);
  assert.equal(data.approvals.length,3);
  assert.deepEqual(data.trace,data.refs);
@@ -86,7 +95,8 @@ const {chromium}=require('playwright');
  for(const call of calls.slice(2))assert.equal(call.base,data.versions[0].id);
  assert.deepEqual(calls[3].goals,calls[4].goals);
  assert.deepEqual(calls[4].goals,calls[5].goals);
- assert.equal(data.versions[1].qualityReview.goals.length,2);
+ assert.equal(data.versions[1].qualityReview.goals.length,5);
+ assert.equal(data.versions[1].qualityReview.applications[0].after,'145 BPM, E major, 4/4');
  assert.equal(data.versions[1].qualityReview.baseVersionId,data.versions[0].id);
  for(const x of calls){assert.match(x.pref,/Tonart/);assert.match(x.rule,/Copycode/);}
  assert.equal(data.refs.length,2);assert.deepEqual(calls.map(x=>x.mode),['create','create','revise','revise','revise','revise']);assert.match(data.log[0],/Lokale Prüfung/);assert.match(data.log.at(-1),/Originalabruf/);
