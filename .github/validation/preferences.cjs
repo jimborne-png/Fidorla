@@ -136,3 +136,19 @@ test('A stored historical misclassification is rechecked on continuation',async(
  const result=await f.Chain222.run('Auftrag fortsetzen',undefined,null,previous);
  assert.match(result,/Lokale Prüfung/);assert.equal(f.calls.length,0);
 });
+test('P27 inventory separates legacy tasks, attributed lessons and rules without mutating persisted data',async()=>{
+ const f=fixture(),text='Grundsätzlich sollen meine Songs mit einem Intro beginnen.';
+ const rows=[{text},{text:'Untersuche deine Gedächtnisorganisation für Songtexte.'},
+  {text:'Mehr Gesang',title:'Werk A'},{text:'Mehr Gesang',title:'Werk B'},
+  {text:'Kurze Strophen',source:'Modell'},{text:'Veraltet',valid:false}];
+ f.db.set('core210:experiences',{value:structuredClone(rows)});
+ f.db.set('development74:ledger',{value:{rules:[{text}]}});
+ const result=await f.Chain222.run(current);
+ assert.equal(result.split(text).length,2);
+ assert.match(result,/Historische Arbeitsaufträge ausgeklammert · 1/);
+ assert.match(result,/Werkentscheidungen · 2/);
+ assert.match(result,/Modellgenerierte Hinweise/);
+ assert.doesNotMatch(result,/Veraltet|Untersuche/);
+ assert.deepEqual(f.db.get('core210:experiences').value,rows);
+ assert.equal(f.calls.length,0);
+});

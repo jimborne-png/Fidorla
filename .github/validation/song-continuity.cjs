@@ -24,14 +24,14 @@ const turn=title=>({role:'assistant',text:blocks(parts(title)),project:'p'});
 const chat=[turn(cold),turn(queen)];
 const pass={identity:true,changes:true,language:true,format:true};
 function fixture(){
- const db=new Map(),calls=[];
+ const db=new Map(),calls=[],consents=[];
  const Storage={get:async(_,id)=>structuredClone(db.get(id)),put:async(_,row)=>db.set(row.id,structuredClone(row)),
   all:async()=>structuredClone([...db.values()]),remove:async(_,id)=>db.delete(id)};
  for(const [id,title] of [['core210:work:p',cold],['core210:work-archive:p:q',queen]]){
   db.set(id,{id,value:{workId:title,selected:title,versions:[{id:title,parts:parts(title),time:1}],requirements:'Pop'}});
  }
  const answers=[];
- const env={Storage,memory:{turns:structuredClone(chat)},$:()=>({checked:false}),
+ const env={Storage,Modal:{confirm:async()=>consents.shift()??true},memory:{turns:structuredClone(chat)},$:()=>({checked:false}),
   add:(role,text)=>{if(role==='assistant')answers.push(text)},Voice:{pause(){},done(){}},
   assertProjectActive265(){},status(){},Dialogue71:{record(){},isError:()=>false},persist:async()=>{},
   TextMeasure309:{currentStyleQuestion:()=>false},SelfRepair281:{capture:async()=>{}},
@@ -44,7 +44,7 @@ function fixture(){
    return f.model(packet,opts);
   }};
  const api=new Function(...Object.keys(env),code)(...Object.values(env));
- const f={...api,answers,db,calls,review:()=>pass,model:x=>blocks(parts(x.work.title,125)),
+ const f={...api,chat:env.memory.turns,consents,answers,db,calls,review:()=>pass,model:x=>blocks(parts(x.work.title,125)),
   active:()=>db.get('core210:work:p').value,
   plan:(t,h=chat)=>api.Core210.songPlan(t,h,'p'),
   run:async plan=>{
@@ -257,4 +257,88 @@ test('A technical correction replaces literal newlines only and preserves the or
  assert.equal(f.active().versions.length,2);
  assert.deepEqual(f.active().versions[0].parts,original);
  assert.equal(answer,blocks([original[0],original[1],original[2].replace('\\n','\n')]));
+});
+const mixed='Prüfe meine gespeicherten kreativen Präferenzen. Überarbeite „Dancing Cucumber“ und liefere V2 mit mehr Schwung.';
+test('P27 combines local read with a real V2, deduplicates by priority and records only supplied entries',async()=>{
+ const f=fixture();
+ await f.send(order);
+ const v=f.active(),pref='Grundsätzlich sollen meine Songs 120 BPM haben.';
+ const rows=[
+  {id:'dup',text:pref,scope:'projektübergreifend'},
+  {id:'expired',text:'Grundsätzlich Songs in Moll',scope:'projektübergreifend',expiresAt:1},
+  {id:'old',text:'Grundsätzlich Songs mit Chor',scope:'projektübergreifend',time:1},
+  {id:'new',text:'Grundsätzlich Songs mit Chor!',scope:'projektübergreifend',time:2},
+  {id:'task',text:'Untersuche die Gedächtnisorganisation für meine Songs. Mehr BPM!',scope:'projektübergreifend'},
+  {id:'work',workId:v.workId,text:'Der Refrain gefällt mir',scope:'projektbezogen',projectId:'p'}
+ ];
+ f.db.set('core210:experiences',{id:'core210:experiences',value:rows});
+ f.db.set('development74:ledger',{id:'development74:ledger',value:{rules:[{id:'a',text:pref},{text:'Songs in Dur',source:'Modell'},{text:'Songs mit Bass',projectId:'q'}]}});
+ f.db.set('knowledge:v1',{id:'knowledge:v1',value:{entries:[{id:'k',category:'Persönliche Vorlieben',text:'Song mit Klavier'}]}});
+ f.model=x=>blocks(parts(x.work.title,135));
+ await f.send(mixed);
+ assert.equal(f.calls.length,2,JSON.stringify(f.answers));
+ const x=f.calls.at(-1);
+ assert.equal(x.mode,'revise');
+ assert.equal(x.work.workId,v.workId);
+ assert.deepEqual(x.userRules,[pref]);
+ assert.deepEqual(x.creativeExperiences.map(x=>x.text),['Der Refrain gefällt mir','Grundsätzlich Songs mit Chor!','Song mit Klavier','Songs in Dur']);
+ assert.equal(x.creativeExperiences.at(-1).origin,'Modell');
+ assert.equal(f.active().versions.length,2);
+ const refs=f.active().versions[1].memoryRefs;
+ assert.equal(refs.length,5);
+ assert.ok(refs.some(m=>m.ref==='core210:experiences/new'));
+ assert.deepEqual(f.db.get('core210:experiences').value,rows);
+});
+test('P27 memory organization, instructions and local formatting are not feedback',async()=>{
+ const f=fixture();
+ for(const t of ['Untersuche und verbessere die Organisation deines Gedächtnisses. Mehr kreative Rückmeldungen sollen erkannt werden.','Das Gedächtnis soll mehr Songs speichern. Prüfe die Gedächtnisorganisation.','Überarbeite den Song mit mehr Bass und weniger Gesang.',mixed,'Ersetze im Song die falschen Zeilenumbrüche.']){
+  assert.equal(await f.Experience217.capture(t,chat,'p'),null,t);
+ }
+ assert.ok(await f.Experience217.capture('Der Refrain ist zu lang und die Stimme zu laut.',chat,'p'));
+ assert.equal(f.db.get('core210:experiences').value.length,1);
+});
+test('P27 explicit read before creation and V2 without song keyword',async()=>{
+ const f=fixture();
+ await f.send('Lies meine gespeicherten Präferenzen. '+order);
+ assert.equal(f.calls[0]?.mode,'create',JSON.stringify(f.answers));
+ f.model=x=>blocks(parts(x.work.title,140));
+ await f.send('Lies meine gespeicherten Präferenzen und erstelle V2 von „Dancing Cucumber“.');
+ assert.equal(f.calls[1]?.mode,'revise',JSON.stringify(f.answers));
+ assert.equal(f.active().versions.length,2);
+});
+test('P27 local-only and declined handoff never invoke a provider or pin a revision',async()=>{
+ for(const t of [mixed+' Nur lokal.',mixed]){
+  const f=fixture();
+  f.consents.push(true,false);
+  await f.send(t.replace('Dancing Cucumber',queen));
+  assert.equal(f.calls.length,0);
+  assert.ok(!f.active().pendingSong);
+ }
+});
+test('P27 combined format request stays local',async()=>{
+ const f=fixture();
+ f.active().versions[0].parts[2]+='\\nLast line';
+ f.chat.length=0;
+ await f.send('Prüfe meine gespeicherten Präferenzen und ersetze bei „Cold Silver Tinsel“ nur sichtbare \\n durch Zeilenumbrüche.');
+ assert.equal(f.calls.length,0);
+ assert.equal(f.active().versions.length,2,JSON.stringify(f.answers));
+ assert.deepEqual(f.active().versions[1].memoryRefs,[]);
+});
+test('P27 count separate revisions, keep retry attempts and old tasks out of creative learning',async()=>{
+ const f=fixture();
+ await f.send(order);
+ f.model=x=>blocks(parts(x.work.title,135));
+ await f.send('Prüfe meine gespeicherten Präferenzen in IndexedDB. Verbessere den Song „Dancing Cucumber“ mit mehr Bass.');
+ f.model=x=>blocks(parts(x.work.title,150));
+ await f.send('Überarbeite den Song „Dancing Cucumber“ mit weniger Bass.');
+ const report=await f.Core210.workReport();
+ assert.match(report,/Wiederkehrende Aufgabe · 2 Überarbeitungen/);
+ assert.equal(f.db.has('core210:experiences'),false);
+});
+test('P27 inspection with a song mention cannot trigger a new work or revision',()=>{
+ const f=fixture();
+ for(const q of ['Welche Präferenzen sind für meine überarbeiteten Songs gespeichert?','Prüfe nur meine gespeicherten Präferenzen zu „Dancing Cucumber“. Keine neue Version.']){
+  assert.equal(f.Experience217.songAction(q),'');
+  assert.equal(f.Experience217.preferenceIntent(q),true);
+ }
 });
