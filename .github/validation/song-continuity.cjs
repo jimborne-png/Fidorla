@@ -562,3 +562,49 @@ test('A field repair accepts an unambiguous JSON answer without review metadata'
  f.model=x=>x.repair?JSON.stringify({answer:style360,review:'internal'}):blocks([title360,lyrics360]);
  assert.equal(await f.run(await f.plan('Überarbeite den Song auf 135 BPM')),blocks(V2));
 });
+test('P29 topic switch closes implicit song focus without deleting the work',async()=>{
+ const f=fixture(),old=f.active();
+ for(const request of ['Verbessere das Spiel, V2 mit mehr Tempo','Meine Beziehung soll besser werden','Reflektiere deine Antwort. Was hast du gelernt?','Feedback: Deine Einschätzung gefällt mir nicht','Das Ende unserer Beziehung macht mich traurig']){
+  assert.equal(await f.plan(request),null,request);
+  assert.equal(await f.Core210.work(request,chat),null);
+ }
+ const game=[...chat,{role:'assistant',kind:'studio:game',text:'Fertig'}];
+ assert.equal(await f.plan('Optimieren',game),null);
+ assert.equal(f.Core210.focus('Optimieren',game),'game-edit');
+ assert.ok((await f.plan('Optimieren')).work.parts);
+ assert.deepEqual(f.active(),old);
+});
+for(const problem of ['wrong quote','conflict','missing','unknown','repaired']){
+ test('P29 four memory items, fixed candidate, review-only recovery: '+problem,async()=>{
+  const f=fixture();await f.send(order);
+  const id='core210:experiences';
+  f.db.set(id,{id,value:['Style-Prompts sollen BPM, Tonart und Taktart enthalten','Songtexte sollen natürliche Reime enthalten','Songtexte sollen eine musikalische Struktur besitzen','Regieanweisungen im Songtext sollen auf Englisch sein'].map((s,i)=>({text:'Grundsätzlich '+s+'.',id:'r'+i,scope:'projektübergreifend'}))});
+  let reviews=0;
+  f.model=x=>{
+   assert.equal(x.creativeExperiences.length,4);
+   return blocks([cucumber,'145 BPM, E major, 4/4, swing drums and vocals',x.work.parts[2].replace('The room is shining bright','The jar jumps in the light')]);
+  };
+  f.review=x=>{
+   reviews++;
+   assert.deepEqual(x.creativeExperiences,f.calls.at(-1).creativeExperiences);
+   const refs=x.memoryRefs.map(r=>r.ref);
+   const applications=[{ref:refs[0],effect:'Tempo',after:'145 BPM'}];
+   const skipped=refs.slice(1).map(ref=>({ref,reason:'Existing arrangement retained'}));
+   if(problem==='wrong quote'||problem==='repaired'&&reviews===1)applications[0].after='Invented melody';
+   if(problem==='conflict')skipped.push({ref:refs[0],reason:'Not used'});
+   if(problem==='missing')applications.pop();
+   if(problem==='unknown')applications.push({ref:'invented',after:'145 BPM',effect:'Tempo'});
+   return {...pass,evidence:x.goals.map(g=>({key:g.key,improved:!g.preserve,after:g.preserve?g.before:'The jar jumps in the light',benefit:'Character-specific punchline'})).reverse(),applications,skipped};
+  };
+  await f.send(originalV2);
+  assert.equal(reviews,2,f.answers.at(-1));
+  assert.equal(f.calls.length,2);
+  const version=f.active().versions[1];
+  assert.equal(f.answers.at(-1),blocks(version.parts));
+  const audit=version.qualityReview;
+  assert.equal(audit.applications.length,['unknown','repaired'].includes(problem)?1:0);
+  assert.equal(audit.unverified.length,audit.applications.length?0:1);
+  assert.equal(audit.foreign,problem==='unknown'?1:0);
+  assert.doesNotMatch(JSON.stringify(audit),/Invented melody/);
+ });
+}

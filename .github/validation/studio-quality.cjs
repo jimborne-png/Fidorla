@@ -114,3 +114,21 @@ test('Structured studio result excludes internal review and respects outer refus
  blocked.execute=()=>JSON.stringify({allowed:false,result});
  await assert.rejects(blocked.start('video'),/nicht freigegeben/);
 });
+test('P29 feedback is bound to the exact project request and influences later model order',async()=>{
+ const f=fixture(),api=f.engine;
+ const profile=text=>api.prepare('',JSON.stringify({currentUserMessage:text}),700,{dialogue:true});
+ const turns=text=>[{project:'p',role:'user',t:text},{project:'p',role:'assistant',t:'Einschätzung'}];
+ for(let i=0;i<3;i++){
+  const request='Meine Beziehung macht mir Sorgen '+i;
+  const p=await profile(request);
+  assert.match(p.instruction,/Gefühle/);
+  await api.record({posts:1,provider:'fixture',model:'A',state:'erfolgreich'},p);
+  assert.equal(await api.observeFeedback('Falsch',turns('Andere Frage'),'p'),null);
+  const event=await api.observeFeedback('Falsch',turns(request),'p');
+  assert.equal(event.model,'A');
+ }
+ const list=[{p:'fixture',m:'A'},{p:'fixture',m:'B'}];
+ assert.equal(api.reorder(list,await profile('Meine Beziehung macht mir Sorgen'))[0].m,'B');
+ f.switch();
+ assert.equal(api.reorder(list,await profile('Meine Beziehung macht mir Sorgen'))[0].m,'A');
+});

@@ -16,10 +16,10 @@ const {chromium}=require('playwright');
  const original=require('node:fs').readFileSync(__dirname+'/dancing-cucumber-v2.txt','utf8').trim();
  const data=await page.evaluate(async original=>{
  const {Storage,FidorlaProjects}=testApp,log=[],outputs=[];
- await Storage.put('memory',{id:'core210:experiences',value:[{text:'Grundsätzlich sollen meine Style-Prompts BPM, Tonart und Taktart enthalten.',scope:'projektübergreifend'}]});
+ await Storage.put('memory',{id:'core210:experiences',value:[{text:'Grundsätzlich sollen meine Style-Prompts BPM, Tonart und Taktart enthalten.',scope:'projektübergreifend'},{text:'Grundsätzlich sollen meine Songtexte natürliche Reime enthalten.',scope:'projektübergreifend'},{text:'Grundsätzlich sollen meine Songtexte musikalische Struktur besitzen.',scope:'projektübergreifend'}]});
  await Storage.put('memory',{id:'development74:ledger',value:{rules:[{text:'Vollständiger Prompt im Copycode'}],events:[]}});
  window.model=async(x,opts)=>{
- log.push({mode:x.mode,pref:x.creativeExperiences?.[0]?.text,rule:x.userRules?.[0],review:!!opts.songReview,planning:!!opts.songPlanning,base:x.work?.versionId,goals:x.goals});
+ log.push({mode:x.mode,pref:x.creativeExperiences?.find(e=>e.text.includes("Tonart"))?.text,parts:x.parts,rule:x.userRules?.[0],review:!!opts.songReview,planning:!!opts.songPlanning,base:x.work?.versionId,goals:x.goals});
  if(opts.songPlanning){
   if(!x.creativeExperiences.some(e=>e.text.includes('Tonart'))||!x.work.parts[2].includes('The room is shining bright'))throw Error('Missing source or preference');
   return JSON.stringify({goals:[
@@ -38,7 +38,7 @@ const {chromium}=require('playwright');
    ['[Chorus]','Chorus follows verse'],
    ['[Verse: slap bass on the offbeats]','Direction matches instrumentation']
   ].map(([after,benefit],i)=>({key:x.goals?.[i].key,after,benefit,improved:i!==3})),
-  applications:x.memoryRefs?[{ref:x.memoryRefs.find(m=>m.type==='Präferenz').ref,after:'145 BPM, E major, 4/4',effect:'Tempo, key and meter specified'}]:[]});
+  applications:x.memoryRefs?[{ref:x.memoryRefs.find(m=>m.type==='Präferenz').ref,after:x.verificationGap?'145 BPM, E major, 4/4':'145 BPM / E major / 4/4',effect:'Tempo, key and meter specified'}]:[],skipped:x.memoryRefs?.filter(m=>m.type==='Präferenz').slice(1).map(m=>({ref:m.ref,reason:'Refrainstruktur bleibt erhalten'}))});
  if(x.mode==='revise'&&(!x.goals?.[1].action.includes('punchline')||x.work.parts[2].includes('whole jar jumping')))throw Error('Plan or base missing');
  if(x.mode==='revise'&&!x.issue)return x.work.parts.map(v=>'\x60\x60\x60text\n'+v+'\n\x60\x60\x60').join('\n\n');
  log.push([x.work?.title,x.work?.revision,x.currentUserMessage]);
@@ -77,7 +77,7 @@ const {chromium}=require('playwright');
 
  const assert=require('node:assert/strict');
  assert.deepEqual(errors,[]);
- assert.equal(data.stored,1);
+ assert.equal(data.stored,3);
  const [inventory,draft,revision]=data.outputs;
  assert.equal(inventory.length,0);
  assert.equal(revision.length,3);
@@ -91,18 +91,20 @@ const {chromium}=require('playwright');
  assert.deepEqual(data.trace,data.refs);
  assert.equal(data.count,2);assert.equal(data.title,'Dancing Cucumber');
  const calls=data.log.filter(x=>x.mode);
- assert.equal(calls.length,6);
- assert.ok(calls[2].planning&&calls[5].review);
+ assert.equal(calls.length,7);
+ assert.ok(calls[2].planning&&calls[5].review&&calls[6].review);
+ assert.deepEqual(calls[5].parts,calls[6].parts);
  for(const call of calls.slice(2))assert.equal(call.base,data.versions[0].id);
  assert.deepEqual(calls[3].goals,calls[4].goals);
  assert.deepEqual(calls[4].goals,calls[5].goals.map(({problem,...goal})=>goal));
  assert.ok(data.versions[1].delivery.reportSeparated);
  assert.doesNotMatch(data.log.at(-2),/interne Prüfung/);
  assert.equal(data.versions[1].qualityReview.goals.length,5);
+ assert.deepEqual(data.versions[1].qualityReview.observed.map(x=>x.quote),['145 BPM','4/4','E major']);
  assert.equal(data.versions[1].qualityReview.applications[0].after,'145 BPM, E major, 4/4');
  assert.equal(data.versions[1].qualityReview.baseVersionId,data.versions[0].id);
  for(const x of calls){assert.match(x.pref,/Tonart/);assert.match(x.rule,/Copycode/);}
- assert.equal(data.refs.length,2);assert.deepEqual(calls.map(x=>x.mode),['create','create','revise','revise','revise','revise']);assert.match(data.log[0],/Lokale Prüfung/);assert.match(data.log.at(-1),/Originalabruf/);
+ assert.equal(data.refs.length,4);assert.deepEqual(calls.map(x=>x.mode),['create','create','revise','revise','revise','revise','revise']);assert.match(data.log[0],/Lokale Prüfung/);assert.match(data.log.at(-1),/Originalabruf/);
  console.log('Chromium: local inspection, draft, grounded plan, unchanged response, retry, V2, task trace, replay and capture passed');
  }finally{await browser.close()}
 })()
