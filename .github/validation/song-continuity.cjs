@@ -1,0 +1,165 @@
+'use strict';
+// node --test .github/validation/song-continuity.cjs
+const test=require('node:test'),assert=require('node:assert/strict');
+const html=require('node:fs').readFileSync('index.html','utf8');
+function section(start,end){
+ const a=html.indexOf(start),b=html.indexOf(end,a);
+ assert.ok(a>=0&&b>a,start);
+ return html.slice(a,b);
+}
+const moduleSource=name=>section('const '+name+'=(()=>{','\n})();')+'\n})();\n';
+const code=['Works221','Core210','SongRecall279','Experience217','FidorlaTaskMemory304'].map(moduleSource).join('\n')+
+ section('function promptRevision266','const Profile227=')+
+ section('function creativeText264','function creativeModel264')+
+ section('async function askWithTaskMemory','return {ask:askWithTaskMemory')+
+ section('async function send(t,confirmed=false)','async function send210(')+
+ 'let busy=false,sending210=false,chatCapture274,attachment,mediaFile;'+
+ section('async function offerRefinement','function clearMedia')+
+ '\nconst Router={ask:askWithTaskMemory,creativeText264};return {send,Core210,SongRecall279,Experience217,offerRefinement};';
+const queen='Queen of the Set',cold='Cold Silver Tinsel';
+const parts=(title,bpm=110)=>[title,bpm+' BPM, pop, drums and vocals',
+ '[Verse]\nWe light the stage tonight\nWe keep the rhythm in our hands\n[Chorus]\n'+title+'\nThe room is shining bright'];
+const blocks=xs=>xs.map(x=>'\x60\x60\x60text\n'+x+'\n\x60\x60\x60').join('\n\n');
+const turn=title=>({role:'assistant',text:blocks(parts(title)),project:'p'});
+const chat=[turn(cold),turn(queen)];
+const pass={identity:true,changes:true,language:true,format:true};
+function fixture(){
+ const db=new Map(),calls=[];
+ const Storage={get:async(_,id)=>structuredClone(db.get(id)),put:async(_,row)=>db.set(row.id,structuredClone(row)),
+  all:async()=>structuredClone([...db.values()]),remove:async(_,id)=>db.delete(id)};
+ for(const [id,title] of [['core210:work:p',cold],['core210:work-archive:p:q',queen]]){
+  db.set(id,{id,value:{workId:title,selected:title,versions:[{id:title,parts:parts(title),time:1}],requirements:'Pop'}});
+ }
+ const answers=[];
+ const env={Storage,memory:{turns:structuredClone(chat)},$:()=>({checked:false}),
+  add:(role,text)=>{if(role==='assistant')answers.push(text)},Voice:{pause(){},done(){}},
+  assertProjectActive265(){},status(){},Dialogue71:{record(){},isError:()=>false},persist:async()=>{},
+  TextMeasure309:{currentStyleQuestion:()=>false},SelfRepair281:{capture:async()=>{}},
+  Vault:{redact:String},FidorlaProjects:{id:()=>'p'},notice(){},isNonSensitiveWorkText:()=>true,
+  Development74:{read:async()=>({})},Memory233:{development:()=>({userRules:[]})},sha256Text:async t=>require('node:crypto').createHash('sha256').update(t).digest('hex'),
+  ask:async(_,user,budget,opts)=>{
+   const packet=JSON.parse(user);
+   if(opts.songReview)return JSON.stringify(f.review(packet));
+   calls.push(packet);
+   return f.model(packet,opts);
+  }};
+ const api=new Function(...Object.keys(env),code)(...Object.values(env));
+ const f={...api,answers,db,calls,review:()=>pass,model:x=>blocks(parts(x.work.title,125)),
+  active:()=>db.get('core210:work:p').value,
+  plan:(t,h=chat)=>api.Core210.songPlan(t,h,'p'),
+  run:async plan=>{
+   const signal=new AbortController().signal;
+   const brief=await api.offerRefinement('',signal,null,[],'',plan);
+   return api.Core210.renderSong(plan,brief,signal);
+  }};
+ return f;
+}
+test('Recent conversation beats stale selected song and generic shared words',async()=>{
+ const f=fixture(),plan=await f.plan('Überarbeite den Refrain mit mehr silbernem Licht');
+ assert.equal(plan.work.title,queen);
+ assert.equal(plan.work.revision,1);
+ assert.equal(plan.work.workId,queen);
+ assert.equal(plan.work.parts[2],parts(queen)[2]);
+});
+test('Targeted revision advances only the chosen work and filters experiences',async()=>{
+ const f=fixture();
+ f.db.set('core210:experiences',{id:'core210:experiences',value:[queen,cold].map(title=>({title,scope:'projektbezogen',projectId:'p',text:title+' mehr BPM'}))});
+ await f.run(await f.plan('Ändere den Song auf 125 BPM'));
+ assert.equal(f.active().workId,queen);
+ assert.equal(f.active().versions.length,2);
+ assert.equal(f.calls[0].creativeExperiences.length,1);
+ assert.ok(!JSON.stringify(f.calls[0]).includes(cold));
+ assert.equal((await f.plan('Mach den Refrain stärker',[...chat,{role:'assistant',text:blocks(parts(queen,125))}])).work.revision,2);
+});
+test('Read-only recall of an older song does not replace active work',async()=>{
+ const f=fixture(),t='Zeige mir den Songtext von „Cold Silver Tinsel“';
+ const request=f.SongRecall279.spec(t);
+ assert.ok(request);
+ const read=f.SongRecall279.pick({turns:chat},[...f.db.values()],'p',request);
+ assert.equal(read.parts[0],cold);
+ assert.equal(await f.plan(t),null);
+ assert.equal((await f.plan('Mach den Refrain stärker',[...chat,{...turn(cold),kind:'song-recall279'}])).work.title,queen);
+});
+test('Wrong title on the first model is rejected before saving the fallback',async()=>{
+ const f=fixture();
+ f.model=()=>blocks(parts(f.calls.length===1?cold:queen,125));
+ const answer=await f.run(await f.plan('Überarbeite den Refrain'));
+ assert.equal(answer,blocks(parts(queen,125)));
+ assert.equal(f.calls.length,2);
+ assert.deepEqual(f.calls[0].work,f.calls[1].work);
+ assert.equal(f.active().versions.length,2);
+});
+test('Interrupted edit resumes with the same task and incomplete stream',async()=>{
+ const f=fixture();
+ f.model=(_,opts)=>{opts.chunk('unfinished');throw Error('Antwortlimit')};
+ await assert.rejects(f.run(await f.plan('Mach den Refrain stärker')),/Antwortlimit/);
+ const retry=await f.plan('Weiter',[]);
+ assert.equal(retry.work.title,queen);
+ assert.deepEqual(retry.changes,['Mach den Refrain stärker']);
+ f.model=x=>blocks(parts(x.work.title,125));
+ await f.run(retry);
+ assert.equal(f.calls[1].taskMemory304.active.partialOutput,'unfinished');
+ assert.equal(f.calls[1].taskMemory304.active.id,f.calls[0].taskMemory304.active.id);
+ assert.ok(!f.active().pendingSong);
+});
+test('Correction explicitly redirects the preceding request',async()=>{
+ const f=fixture();
+ const plan=await f.plan('Nein, ich meinte „Queen of the Set“, nicht „Cold Silver Tinsel“!',
+  [turn(queen),{role:'user',text:'Mehr Bass im Refrain'},turn(cold)]);
+ assert.equal(plan.work.title,queen);
+ assert.equal(plan.changes[0],'Mehr Bass im Refrain');
+ await f.run(plan);
+ assert.equal(f.active().workId,queen);
+});
+test('Ordinary revisions run before technical routing with no host available',async()=>{
+ const f=fixture();
+ await f.send('Überarbeite den Song');
+ assert.deepEqual(f.answers,[blocks(parts(queen,125))]);
+ assert.equal(await f.plan('Entwickle ein Werkzeug für den Songtext'),null);
+});
+test('Limits include directions and failed language review cannot advance the revision',async()=>{
+ const f=fixture(),plan=await f.plan('Überarbeite den Song auf Englisch'),brief=f.Core210.refineSong(plan);
+ const xs=parts(queen,125);
+ xs[1]=xs[1].padEnd(1000,'x');xs[2]=xs[2].padEnd(5000,'y');
+ assert.equal(f.Core210.songIssue(xs,plan,brief),'');
+ for(const i of [1,2])assert.match(f.Core210.songIssue(xs.map((x,j)=>i===j?x+'z':x),plan,brief),/Zeichenlimit/);
+ f.review=()=>({...pass,language:false,reason:'Sprache'});
+ await assert.rejects(f.run(plan),/Sprache/);
+ assert.equal(f.active().versions.length,1);
+});
+
+test('Styles-only edits preserve the lyrics and become the active revision',async()=>{
+ const f=fixture(),plan=await f.plan('Überarbeite nur den Style-Prompt auf 125 BPM');
+ const output=await f.run(plan);
+ assert.equal(output,blocks([parts(queen,125)[1]]));
+ const next=await f.plan('Ändere den Song',[...chat,{role:'assistant',kind:'song-revision353',text:output}]);
+ assert.equal(next.work.revision,2);
+ assert.equal(next.work.parts[1],parts(queen,125)[1]);
+});
+test('Limits, language, tempo and title are checked even when the reviewer accepts',async()=>{
+ const f=fixture();
+ for(const request of ['Überarbeite den Song auf Deutsch','Mach den Song mit 130 BPM','Überarbeite den Style-Prompt auf maximal 12 Zeichen']){
+  const plan=await f.plan(request),brief=f.Core210.refineSong(plan);
+  assert.ok(f.Core210.songIssue(parts(queen,125),plan,brief),request);
+ }
+});
+test('Two actual new requests have distinct IDs, repeated instructions do not cross works',async()=>{
+ const f=fixture();
+ f.db.clear();
+ const ids=new Set();
+ for(const title of [cold,queen]){
+  const plan=await f.plan('Schreibe einen neuen Song mit dem Titel „'+title+'“',[]);
+  ids.add(plan.work.workId);
+  await f.run(plan);
+  assert.equal(f.active().workId,plan.work.workId);
+  assert.equal(f.active().versions.length,1);
+ }
+ assert.equal(ids.size,2);
+ assert.deepEqual(f.calls[1].taskMemory304.related,[]);
+});
+test('Rejection of an unrelated request and ambiguous corrections',async()=>{
+ const f=fixture();
+ assert.equal(await f.plan('Mach ein Rezept für Apfelkuchen'),null);
+ assert.equal(await f.plan('Weiter',[...chat,{role:'assistant',text:'Ein Backrezept'}]),null);
+ assert.ok((await f.plan('Nein, falscher Song!')).error);
+});
