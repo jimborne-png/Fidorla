@@ -494,3 +494,71 @@ test('P28: a single ungrounded dimension cannot stand in for the full optimizati
  assert.match(f.answers.at(-1),/Änderungsplan/);
  assert.equal(f.calls.length,1);
 });
+const fence360=(s,k='text')=>'\x60\x60\x60'+k+'\n'+s+'\n\x60\x60\x60';
+const V2=parts(queen,135);
+const [title360,style360,lyrics360]=V2;
+for(const [kind,reply] of [
+ ['language tags',V2.map((v,i)=>fence360(v,['title','style','lyrics'][i])).join('\n')],
+ ['JSON envelope',JSON.stringify({result:{title:title360,style_prompt:style360,lyrics:lyrics360},review:'internal'})],
+ ['single labelled block',fence360('Titel: '+title360+'\nStyle-Prompt: '+style360+'\nSongtext:\n'+lyrics360)],
+ ['headings','## Title\n'+title360+'\n## Style\n'+style360+'\n## Lyrics\n'+lyrics360],
+ ['reordered named blocks',fence360(lyrics360,'lyrics')+'\n'+fence360(title360,'title')+'\n'+fence360(style360,'style')],
+ ['report separation',fence360('{"goals":["internal"]}','json')+'\n'+blocks(V2)],
+ ['title outside fences','Titel: '+title360+'\n'+blocks(V2.slice(1))],
+ ['fixed title',blocks(V2.slice(1))],
+ ['alternative fences',blocks(V2).replaceAll('\x60\x60\x60','~~~').replaceAll('\n','\r\n')]
+]){
+ test('Lossless delivery: '+kind,async()=>{
+  const f=fixture();f.model=()=>reply;
+  const answer=await f.run(await f.plan('Überarbeite den Song auf 135 BPM'));
+  assert.equal(answer.replaceAll('\r\n','\n'),blocks(V2));assert.equal(f.calls.length,1);
+  assert.deepEqual(f.active().versions.at(-1).parts,kind==='alternative fences'?V2.map(v=>v.replaceAll('\n','\r\n')):V2);
+ });
+}
+test('Only missing style requested, original completed fields preserved',async()=>{
+ const f=fixture();
+ f.model=x=>x.repair?fence360(style360):blocks([title360,lyrics360]);
+ const result=await f.run(await f.plan('Überarbeite den Song auf 135 BPM'));
+ assert.equal(result,blocks(V2));
+ assert.equal(f.calls.length,2);
+ assert.equal(f.calls[1].repair.field,'Style-Prompt');
+ assert.equal(f.calls[1].repair.retained[2],lyrics360);
+});
+test('Token cut inside lyrics keeps prefix and requests only its continuation',async()=>{
+ const f=fixture(),prefix=lyrics360.slice(0,31);
+ f.model=(x,o)=>{
+  if(x.repair)return fence360(lyrics360.slice(prefix.length));
+  o.chunk(blocks(V2.slice(0,2))+'\n\x60\x60\x60lyrics\n'+prefix);
+  throw Object.assign(Error('Antwortlimit erreicht'),{outputLimit:true});
+ };
+ assert.equal(await f.run(await f.plan('Überarbeite den Song auf 135 BPM')),blocks(V2));
+ assert.equal(f.calls[1].repair.prefix,prefix);
+ assert.equal(f.calls[1].repair.field,'Songtext');
+});
+test('Interrupted missing-field repair resumes with retained draft and no extra full generation',async()=>{
+ const f=fixture();
+ f.model=x=>{if(x.repair)throw Error('offline');return blocks(V2.slice(0,2))};
+ await assert.rejects(f.run(await f.plan('Überarbeite den Song auf 135 BPM')),/offline/);
+ assert.equal(f.active().pendingSong.fragment.out[1],style360);
+ f.model=x=>x.repair?fence360(lyrics360):'bad';
+ assert.equal(await f.run(await f.plan('Weiter',[])),blocks(V2));
+ assert.equal(f.calls.length,3);
+});
+test('Ambiguous extra works and plan-only output cannot replace a song',async()=>{
+ for(const bad of [blocks(V2)+'\n'+fence360(lyrics360),JSON.stringify({goals:[]})]){
+  const f=fixture();f.model=()=>bad;
+  await assert.rejects(f.run(await f.plan('Überarbeite den Song')),/Zu viele Werkblöcke|JSON ohne Werkfelder/);
+  assert.equal(f.active().versions.length,1);
+ }
+});
+test('Scoped edit accepts only the revised style without regenerating lyrics',async()=>{
+ const f=fixture();
+ f.model=()=>fence360(style360);
+ assert.equal(await f.run(await f.plan('Überarbeite nur den Style-Prompt auf 135 BPM')),blocks([style360]));
+ assert.equal(f.calls.length,1);
+});
+test('A field repair accepts an unambiguous JSON answer without review metadata',async()=>{
+ const f=fixture();
+ f.model=x=>x.repair?JSON.stringify({answer:style360,review:'internal'}):blocks([title360,lyrics360]);
+ assert.equal(await f.run(await f.plan('Überarbeite den Song auf 135 BPM')),blocks(V2));
+});

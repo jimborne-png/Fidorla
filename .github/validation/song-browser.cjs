@@ -47,6 +47,7 @@ const {chromium}=require('playwright');
  const useDefaults=x.creativeExperiences.some(e=>e.text.includes('Tonart'));
  const parts=x.work.revision?[title,useDefaults?'145 BPM, E major, 4/4, rock and roll with slap bass':'rock',
  '[Verse: slap bass on the offbeats]\nThe pickle jumped the counter with a rhythm in his shoes\nHe took the diner floor and shook the mustard loose\n[Chorus]\nDancing Cucumber, spin me round tonight\nWe got the whole jar jumping in the jukebox light']:[title,110+' BPM, pop drums and vocals, rock and roll guitar','[Verse]\nThe pickle dances in the diner tonight\nWe keep the rhythm in our hands\n[Chorus]\n'+title+'\nThe room is shining bright'];
+ if(x.mode==='revise')return '\x60\x60\x60json\n{"review":"interne Prüfung","goals":[]}\n\x60\x60\x60\n'+parts.map((v,i)=>'\x60\x60\x60'+['title','style','lyrics'][i]+'\n'+v+'\n\x60\x60\x60').join('\n\n');
  return parts.map(x=>'\x60\x60\x60text\n'+x+'\n\x60\x60\x60').join('\n\n');
  };
  const approvals=[];
@@ -94,7 +95,9 @@ const {chromium}=require('playwright');
  assert.ok(calls[2].planning&&calls[5].review);
  for(const call of calls.slice(2))assert.equal(call.base,data.versions[0].id);
  assert.deepEqual(calls[3].goals,calls[4].goals);
- assert.deepEqual(calls[4].goals,calls[5].goals);
+ assert.deepEqual(calls[4].goals,calls[5].goals.map(({problem,...goal})=>goal));
+ assert.ok(data.versions[1].delivery.reportSeparated);
+ assert.doesNotMatch(data.log.at(-2),/interne Prüfung/);
  assert.equal(data.versions[1].qualityReview.goals.length,5);
  assert.equal(data.versions[1].qualityReview.applications[0].after,'145 BPM, E major, 4/4');
  assert.equal(data.versions[1].qualityReview.baseVersionId,data.versions[0].id);

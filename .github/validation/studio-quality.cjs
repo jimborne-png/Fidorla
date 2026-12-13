@@ -106,3 +106,11 @@ test('Denied provider response stops before the next phase',async()=>{
  await assert.rejects(f.start('image'),/nicht freigegeben/);
  assert.deepEqual(f.calls.map(x=>x.stage),['planning','execution']);
 });
+test('Structured studio result excludes internal review and respects outer refusal',async()=>{
+ const f=fixture(),result={allowed:true,text:'Neu und klar'};
+ f.execute=()=>JSON.stringify({result,review:'internal'});
+ assert.deepEqual(JSON.parse(await f.start('video')),result);
+ const blocked=fixture();
+ blocked.execute=()=>JSON.stringify({allowed:false,result});
+ await assert.rejects(blocked.start('video'),/nicht freigegeben/);
+});

@@ -78,7 +78,7 @@ if(require.main===module)(async()=>{
  const fs=require('node:fs'),crypto=require('node:crypto'),vm=require('node:vm'),cp=require('node:child_process'),verify=require('./verify.cjs');
  const hash=s=>crypto.createHash('sha256').update(s,'utf8').digest('hex');
  if(process.argv[2]==='--self-test'){console.log(JSON.stringify(await selfTest(hash),null,2));return;}
- const report={schema:'fidorla-staging-1',version:'2.3.359',state:'failed',runId:process.env.GITHUB_RUN_ID||null,runAttempt:process.env.GITHUB_RUN_ATTEMPT||null,branchVerified:false,scope:'Static validation and staging only. No candidate execution, main write, merge or deployment.'};
+ const report={schema:'fidorla-staging-1',version:'2.3.360',state:'failed',runId:process.env.GITHUB_RUN_ID||null,runAttempt:process.env.GITHUB_RUN_ATTEMPT||null,branchVerified:false,scope:'Static validation and staging only. No candidate execution, main write, merge or deployment.'};
  try{
   need(process.env.GITHUB_EVENT_NAME==='workflow_dispatch'&&process.env.GITHUB_REF==='refs/heads/main'&&process.env.GITHUB_REPOSITORY===REPOSITORY,'Trusted manual main workflow required');
   const event=JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
