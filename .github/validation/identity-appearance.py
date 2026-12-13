@@ -155,9 +155,13 @@ with tempfile.TemporaryDirectory() as path,sync_playwright() as pw:
         loc('#appearanceOpen').click()
         wait_for('document.querySelector("#appearance")?.open')
     def settle():
+        # The app renders on requestAnimationFrame after resize, image decode and dialog close.
+        ev('()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true)))))')
         page.wait_for_timeout(210)
     def dialog_button(label):
         loc('#appearance').get_by_role('button',name=label,exact=True).click()
+        if label in ('Speichern','Abbrechen'):
+            loc('#appearance').wait_for(state='detached',timeout=8000)
         settle()
     def adjust(name,v):
         slider=loc('#look-'+name)
@@ -176,6 +180,7 @@ with tempfile.TemporaryDirectory() as path,sync_playwright() as pw:
         return (css('#stage','background-size'),css('#stage','background-position'))
     def resize(w,h):
         page.set_viewport_size(dict(width=w,height=h))
+        wait_for("h=>document.documentElement.style.getPropertyValue('--vh-safe')===h+'px'",arg=h)
         settle()
         for sel in ['header','#chatViewControls','#composer','#messages']:
             box=loc(sel).bounding_box()
@@ -255,6 +260,7 @@ with tempfile.TemporaryDirectory() as path,sync_playwright() as pw:
     assert not errors,errors
     browser.close()
     boot(pw,path)
+    wait_for("document.querySelector('#stage').classList.contains('hasBackdrop') && getComputedStyle(document.querySelector('#stage')).backgroundSize!=='auto'")
     settle()
     assert stage()==portrait,(stage(),portrait)
     assert css('html','--head-opacity')=='0.5' and css('html','--alpha')=='0.65'

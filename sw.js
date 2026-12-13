@@ -1,4 +1,5 @@
 'use strict';
+// Release 2.3.364: P33 request identity, dialogue and work boundaries, grounded capability replies.
 // Release 2.3.363: P31 versioned project identity, P32 responsive appearance and accessible approvals.
 // Release 2.3.362: P30 turn routing, local consistency checks and measured revision recovery.
 // Release 2.3.361: P29 project context, studio continuity and review recovery.
@@ -8,7 +9,7 @@
 // Release 2.3.351: Persist refinement drafts pending user confirmation.
 // Release 2.3.335: Remove deleted background dependency. Previous release 2.3.334: Direct HTML project creation routing. Previous release 2.3.333: Time-bounded model rotation. Previous release 2.3.332: Expanded free-model router and refusal failover. Previous release 2.3.331: Budget fallback consent correction. Previous release 2.3.330: Recursive GitHub inventory; previous release: Evidence Journal V1 failure-stop correction; Atomic shell installation cleanup; preserve the active offline cache when an update fails.
 
-const CACHE = 'fidorla-v2.3.363';
+const CACHE = 'fidorla-v2.3.364';
 const APP_VERSION = CACHE.match(/^fidorla-v(.+)$/)?.[1] || 'unbekannt';
 
 async function versionedHtml(response) {
