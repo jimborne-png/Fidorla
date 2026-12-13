@@ -8,12 +8,13 @@ function section(start,end){
  return html.slice(a,b);
 }
 const moduleSource=name=>section('const '+name+'=(()=>{','\n})();')+'\n})();\n';
-const code=['Works221','Core210','SongRecall279','Experience217','FidorlaTaskMemory304'].map(moduleSource).join('\n')+
+const code=['Works221','Core210','SongRecall279','Experience217','FidorlaTaskMemory304','CognitiveEngine','WorkContinuity293','ExperienceTransfer296'].map(moduleSource).join('\n')+
  section('function promptRevision266','const Profile227=')+
  section('function creativeText264','function creativeModel264')+
  section('async function askWithTaskMemory','return {ask:askWithTaskMemory')+
+ section('function turnController()', 'function bindTrace()')+
  section('async function send(t,confirmed=false)','async function send210(')+
- 'let busy=false,sending210=false,chatCapture274,attachment,mediaFile;'+
+ 'let busy=false,sending210=false,chatCapture274,attachment,mediaFile,refinement=null;const FidorlaAdaptiveFallback={has:()=>false};'+
  section('async function offerRefinement','function clearMedia')+
  '\nconst Router={ask:askWithTaskMemory,creativeText264};return {send,Core210,SongRecall279,Experience217,offerRefinement};';
 const queen='Queen of the Set',cold='Cold Silver Tinsel';
