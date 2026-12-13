@@ -163,3 +163,98 @@ test('Rejection of an unrelated request and ambiguous corrections',async()=>{
  assert.equal(await f.plan('Weiter',[...chat,{role:'assistant',text:'Ein Backrezept'}]),null);
  assert.ok((await f.plan('Nein, falscher Song!')).error);
 });
+const cucumber='Dancing Cucumber';
+const order='Schreibe einen vollständig neuen Song mit dem Titel „Dancing Cucumber“, englischer Rock ’n’ Roll im Elvis-Stil.';
+test('A matching first draft needs no correction and no prior work',async()=>{
+ const f=fixture();f.db.clear();
+ f.review=()=>({...pass,changes:false,reason:'Keine offenen Korrekturen.'});
+ assert.equal(await f.run(await f.plan(order,[])),blocks(parts(cucumber,125)));
+ assert.equal(f.calls.length,1);
+ assert.equal(f.active().requirements,order);
+ assert.equal(f.active().versions.length,1);
+ assert.deepEqual(f.active().corrections,[]);
+});
+test('The actual chat dispatch creates a distinct work and checks stored defaults',async()=>{
+ const f=fixture();
+ const pref='Grundsätzlich sollen meine Style-Prompts BPM, Tonart und Taktart enthalten.';
+ f.db.set('core210:experiences',{id:'core210:experiences',value:[
+  {text:pref,scope:'projektübergreifend'},
+  {text:'Dieser Song braucht 80 BPM',title:cold,scope:'projektbezogen',projectId:'p'},
+  {text:'Grundsätzlich mehr Bass in meinen Songs',scope:'projektbezogen',projectId:'other'}
+ ]});
+ f.review=x=>{
+  assert.equal(x.mode,'create');
+  assert.equal(x.currentUserMessage,order);
+  assert.deepEqual(x.creativeExperiences.map(v=>v.text),[pref]);
+  return {identity:true,language:true,format:true};
+ };
+ await f.send(order);
+ assert.deepEqual(f.answers,[blocks(parts(cucumber,125))]);
+ const x=f.calls[0];
+ assert.equal(x.work.revision,0);
+ assert.ok(!x.work.parts);
+ assert.deepEqual(x.changes,[]);
+ assert.deepEqual(x.creativeExperiences.map(v=>v.text),[pref]);
+ assert.ok(!JSON.stringify(x).includes(cold));
+ assert.equal(f.active().versions[0].revision,1);
+ assert.ok([...f.db.values()].some(r=>r.value.workId===cold));
+});
+test('Song modes distinguish creation, revision, review, formatting and replay',async()=>{
+ const f=fixture();
+ for(const [request,mode] of [
+  ['Neuer Song: „Dancing Cucumber“','create'],
+  ['Mach mir einen englischen Rock ’n’ Roll Song namens „Dancing Cucumber“','create'],
+  ['Entwickle ein neues Lied mit dem Titel „Dancing Cucumber“','create'],
+  ['Schreibe den bestehenden Song um','revise'],
+  ['Überarbeite den Song','revise'],
+  ['Prüfe den Songtext fachlich auf Reimqualität und Grammatik.','analysis'],
+  ['Analysiere den Song ohne Änderungen.','analysis'],
+  ['Korrigiere ausschließlich die Zeilenumbrüche im Songtext.','format'],
+  ['Gib mir den Song „Cold Silver Tinsel“ unverändert wieder.','replay']
+ ])assert.equal(f.Core210.songIntent(request),mode,request);
+ assert.equal(await f.plan('Analysiere den Song ohne Änderungen.'),null);
+ assert.equal(f.calls.length,0);
+});
+test('A matching identity cannot replace a required revision',async()=>{
+ const f=fixture();
+ f.review=()=>({...pass,changes:false,reason:'Keine Korrektur umgesetzt'});
+ const plan=await f.plan('Überarbeite den Song auf 125 BPM');
+ await assert.rejects(f.run(plan),/Keine Korrektur umgesetzt/);
+ assert.equal(f.active().workId,cold);
+ assert.equal(f.active().versions.length,1);
+});
+test('New title and language checks remain mandatory',async()=>{
+ const f=fixture();
+ f.model=()=>blocks(parts(cold));
+ await assert.rejects(f.run(await f.plan(order)),/Falscher Titel/);
+ assert.equal(f.active().workId,cold);
+ f.model=()=>blocks(parts(cucumber));
+ f.review=()=>({...pass,language:false,reason:'Falsche Sprache'});
+ await assert.rejects(f.run(await f.plan(order)),/Falsche Sprache/);
+ assert.equal(f.active().workId,cold);
+});
+test('A first draft can resume without being converted into a revision',async()=>{
+ const f=fixture(),plan=await f.plan(order);
+ f.model=()=>{throw Error('offline')};
+ await assert.rejects(f.run(plan),/offline/);
+ const retry=await f.plan('Weiter',[]);
+ assert.equal(retry.mode,'create');
+ assert.equal(retry.work.workId,plan.work.workId);
+ assert.deepEqual(retry.changes,[]);
+ f.model=x=>blocks(parts(x.work.title));
+ f.review=()=>({...pass,changes:false});
+ await f.run(retry);
+ assert.equal(f.active().requirements,order);
+ assert.equal(f.active().versions.length,1);
+});
+test('A technical correction replaces literal newlines only and preserves the original',async()=>{
+ const f=fixture(),original=f.active().versions[0].parts;
+ original[2]+='\\nLast line';
+ const plan=await f.plan('Ersetze im Songtext nur die sichtbaren \\n durch echte Zeilenumbrüche.',[]);
+ const answer=await f.run(plan);
+ assert.equal(f.calls.length,0);
+ assert.equal(f.active().workId,cold);
+ assert.equal(f.active().versions.length,2);
+ assert.deepEqual(f.active().versions[0].parts,original);
+ assert.equal(answer,blocks([original[0],original[1],original[2].replace('\\n','\n')]));
+});
