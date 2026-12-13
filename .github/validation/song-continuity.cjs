@@ -39,12 +39,16 @@ function fixture(){
   Development74:{read:async()=>({})},Memory233:{development:()=>({userRules:[]})},sha256Text:async t=>require('node:crypto').createHash('sha256').update(t).digest('hex'),
   ask:async(_,user,budget,opts)=>{
    const packet=JSON.parse(user);
+   if(opts.songPlanning){
+    f.planning.push(packet);
+    return JSON.stringify(f.planner(packet));
+   }
    if(opts.songReview)return JSON.stringify(f.review(packet));
    calls.push(packet);
    return f.model(packet,opts);
   }};
  const api=new Function(...Object.keys(env),code)(...Object.values(env));
- const f={...api,chat:env.memory.turns,consents,answers,db,calls,review:()=>pass,model:x=>blocks(parts(x.work.title,125)),
+ const f={...api,planning:[],planner:()=>({goals:[{field:'lyrics',before:'The room is shining bright',problem:'Generic ending',action:'End on the dancing pickle and a punchline'}]}),chat:env.memory.turns,consents,answers,db,calls,review:()=>pass,model:x=>blocks(parts(x.work.title,125)),
   active:()=>db.get('core210:work:p').value,
   plan:(t,h=chat)=>api.Core210.songPlan(t,h,'p'),
   run:async plan=>{
@@ -360,12 +364,17 @@ test('Original Dancing Cucumber V2 must deliver revised lyrics and stored musica
  const v1=f.active(),pref='Grundsätzlich sollen meine Style-Prompts BPM, Tonart und Taktart enthalten.';
  f.db.set('core210:experiences',{id:'core210:experiences',value:[{id:'p27',text:pref,scope:'projektübergreifend'}]});
  const revised=[cucumber,'145 BPM, E major, 4/4, rock and roll with slap bass','[Verse]\nThe pickle jumped the counter with a rhythm in his shoes\nHe took the diner floor and shook the mustard loose\n[Chorus]\nDancing Cucumber, spin me round tonight\nWe got the whole jar jumping in the jukebox light'];
- f.model=x=>x.creativeExperiences.some(y=>y.text===pref)?blocks(revised):'missing preference';
+ f.model=x=>x.creativeExperiences.some(y=>y.text===pref)&&x.goals?.[0].before==='The room is shining bright'?blocks(revised):'missing preference or plan';
+ f.review=x=>({...pass,evidence:[{improved:x.parts[2]===revised[2],after:'We got the whole jar jumping in the jukebox light',benefit:'The jar punchline completes the pickle image'}]});
  await f.send(t);
  assert.equal(f.answers.at(-1),blocks(revised));
  assert.equal(f.active().workId,v1.workId);
  assert.equal(f.active().versions.length,2);
  assert.deepEqual(f.active().versions[1].parts,revised);
+ assert.deepEqual(f.planning[0].work.parts,v1.versions[0].parts);
+ assert.equal(f.planning[0].creativeExperiences[0].text,pref);
+ assert.equal(f.active().versions[1].qualityReview.baseVersionId,v1.versions[0].id);
+ assert.equal(f.active().versions[1].qualityReview.goals[0].before,'The room is shining bright');
  assert.equal(f.calls.at(-1).currentUserMessage,t);
  assert.equal(f.calls.at(-1).mode,'revise');
 });
@@ -382,4 +391,67 @@ test('Mixed records retain source, priority and song scope without rewriting sto
  assert.deepEqual(packet.creativeExperiences.map(x=>x.type),['Werkentscheidung','Präferenz']);
  assert.deepEqual(f.active().versions.at(-1).memoryRefs.map(x=>x.ref),['mixed#1','mixed#3','mixed#2'].map(k=>id+'/'+k));
  assert.deepEqual(f.db.get(id).value,[row]);
+});
+const originalV2=require('node:fs').readFileSync(__dirname+'/dancing-cucumber-v2.txt','utf8').trim();
+test('Repeated unchanged provider replies cannot advance the original V2 task',async()=>{
+ const f=fixture();
+ await f.send(order);
+ const before=structuredClone(f.active().versions);
+ f.model=x=>blocks(x.work.parts);
+ await f.send(originalV2);
+ assert.equal(f.calls.length,3);
+ assert.deepEqual(f.active().versions,before);
+ assert.match(f.answers.at(-1),/Modellantwort.*unverändert/);
+});
+test('A plan quoting another song cannot reach generation',async()=>{
+ const f=fixture();await f.send(order);
+ f.planner=()=>({goals:[{field:'lyrics',before:cold,problem:'Wrong song',action:'Rewrite'}]});
+ await f.send(originalV2);
+ assert.equal(f.calls.length,1);
+ assert.match(f.answers.at(-1),/Änderungsplan/);
+ assert.equal(f.active().versions.length,1);
+});
+test('Cosmetics, irrelevant changes and invented evidence fail the quality gate',async()=>{
+ for(const mutation of ['cosmetic','tempo','unproven']){
+  const f=fixture();await f.send(order);
+  let reviews=0;
+  f.model=x=>{
+   const parts=x.work.parts.slice();
+   if(mutation==='tempo')parts[1]='135 BPM, pop drums and vocals';
+   else parts[2]+=mutation==='cosmetic'?'!!!':'\nWe dance around tonight';
+   return blocks(parts);
+  };
+  f.review=()=>{reviews++;return {...pass,evidence:[{improved:true,after:'Invented evidence',benefit:'Good'}]}};
+  await f.send(originalV2);
+  assert.equal(f.active().versions.length,1);
+  assert.equal(reviews,mutation==='unproven'?2:0);
+  assert.match(f.answers.at(-1),/Fassung nicht freigegeben/);
+ }
+});
+test('Single edits, format and replay do not trigger quality planning',async()=>{
+ const f=fixture();
+ await f.send('Ändere im Song „Queen of the Set“ nur das Tempo auf 125 BPM.');
+ assert.equal(f.calls.at(-1).brief.autonomous,false);
+ assert.equal(f.planning.length,0);
+ assert.equal(f.Core210.songIntent('Gib mir den Song „Queen of the Set“ unverändert wieder.'),'replay');
+ assert.equal(f.Core210.songIntent('Ersetze nur sichtbare \\n im Songtext durch Zeilenumbrüche.'),'format');
+});
+test('A pending older version cannot replace the selected source for autonomous revision',async()=>{
+ const f=fixture();await f.send(order);
+ const v=f.active(),first=v.versions[0];
+ const next={...first,id:'updated-source',time:first.time+100,parts:parts(cucumber,151)};
+ v.versions.push(next);v.selected=next.id;
+ v.pendingSong={work:{workId:v.workId,versionId:first.id,title:cucumber,parts:first.parts,revision:1},changes:['stale']};
+ const plan=await f.plan(originalV2,[]);
+ assert.equal(plan.work.versionId,next.id);
+ assert.deepEqual(plan.work.parts,next.parts);
+ assert.deepEqual(plan.changes,[originalV2]);
+});
+test('Lector rejection is distinguished from a locally unchanged reply',async()=>{
+ const f=fixture();await f.send(order);
+ f.model=x=>blocks(x.work.parts.map((v,i)=>i===2?v.replace('The room is shining bright','The jar is jumping in the light'):v));
+ f.review=()=>({...pass,changes:false,reason:'Keine Änderung'});
+ await f.send(originalV2);
+ assert.match(f.answers.at(-1),/Lektorat: Keine Änderung/);
+ assert.equal(f.active().versions.length,1);
 });
