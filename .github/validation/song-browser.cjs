@@ -6,14 +6,16 @@ const {chromium}=require('playwright');
  const page=await browser.newPage();
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const html=require('fs').readFileSync('index.html','utf8')
+ .replace('if(!ChatFirst237.handle(text))send(text)','if(!ChatFirst237.handle(text))window.sent=send(text)')
  .replace('MainMenu80.mount();','window.testApp={UI,Storage,FidorlaProjects,Experience217};MainMenu80.mount();')
  .replace('async function ask(system,user,budget=700,opts={}){','async function ask(system,user,budget=700,opts={}){return window.model(JSON.parse(user),opts);');
  await page.route('**/*',route=>route.request().url()==='http://localhost:7123/'?route.fulfill({contentType:'text/html',body:html}):route.abort());
  await page.goto('http://localhost:7123/');
  await page.waitForFunction(()=>window.testApp,null,{timeout:4000});
  await page.waitForTimeout(500);
- const data=await page.evaluate(async()=>{
- const {UI,Storage,FidorlaProjects}=testApp,log=[];
+ const original=require('node:fs').readFileSync(__dirname+'/dancing-cucumber-v2.txt','utf8').trim();
+ const data=await page.evaluate(async original=>{
+ const {Storage,FidorlaProjects}=testApp,log=[],outputs=[];
  await Storage.put('memory',{id:'core210:experiences',value:[{text:'Grundsätzlich sollen meine Style-Prompts BPM, Tonart und Taktart enthalten.',scope:'projektübergreifend'}]});
  await Storage.put('memory',{id:'development74:ledger',value:{rules:[{text:'Vollständiger Prompt im Copycode'}],events:[]}});
  window.model=async(x,opts)=>{
@@ -22,30 +24,48 @@ const {chromium}=require('playwright');
  log.push([x.work?.title,x.work?.revision,x.currentUserMessage]);
  if(!x.work)throw Error('wrong path');
  const title=x.work.title;
- return [title,(x.work.revision?125:110)+' BPM, pop drums and vocals','[Verse]\nWe light the stage tonight\nWe keep the rhythm in our hands\n[Chorus]\n'+title+'\nThe room is shining bright'].map(x=>'\x60\x60\x60text\n'+x+'\n\x60\x60\x60').join('\n\n');
+ const useDefaults=x.creativeExperiences.some(e=>e.text.includes('Tonart'));
+ const parts=x.work.revision?[title,useDefaults?'145 BPM, E major, 4/4, rock and roll with slap bass':'rock',
+ '[Verse]\nThe pickle jumped the counter with a rhythm in his shoes\nHe took the diner floor and shook the mustard loose\n[Chorus]\nDancing Cucumber, spin me round tonight\nWe got the whole jar jumping in the jukebox light']:[title,110+' BPM, pop drums and vocals','[Verse]\nWe light the stage tonight\nWe keep the rhythm in our hands\n[Chorus]\n'+title+'\nThe room is shining bright'];
+ return parts.map(x=>'\x60\x60\x60text\n'+x+'\n\x60\x60\x60').join('\n\n');
  };
  const approvals=[];
  const timer=setInterval(()=>{
   const ok=[...document.querySelectorAll('.chatFirstApproval button,dialog[open] button')].find(x=>!x.disabled&&/^(Ja|Bestätigen)$/.test(x.textContent));
   if(ok){approvals.push(ok.textContent);ok.click()}
  },50);
- for(const t of ['Prüfe meine gespeicherten kreativen Präferenzen.','Schreibe einen vollständig neuen Song mit dem Titel „Dancing Cucumber“, englischer Rock ’n’ Roll im Elvis-Stil.','Prüfe meine gespeicherten kreativen Präferenzen und überarbeite „Dancing Cucumber“. Liefere V2 mit mehr Schwung.','Gib mir den Song „Dancing Cucumber“ unverändert wieder.']){
- await Promise.race([UI.sendAlternative(t),new Promise((_,reject)=>setTimeout(()=>reject(Error('Timeout')),6000))]);
- log.push(document.getElementById('messages').lastElementChild?.textContent.slice(-500));
+ for(const t of ['Prüfe meine gespeicherten kreativen Präferenzen.','Schreibe einen vollständig neuen Song mit dem Titel „Dancing Cucumber“, englischer Rock ’n’ Roll im Elvis-Stil.',original,'Gib mir den Song „Dancing Cucumber“ unverändert wieder.']){
+ document.getElementById('prompt').value=t;
+ window.sent=null;
+ document.getElementById('composer').requestSubmit();
+ if(!window.sent)throw Error('Chat submission missing');
+ await Promise.race([window.sent,new Promise((_,reject)=>setTimeout(()=>reject(Error('Timeout')),6000))]);
+ const node=document.getElementById('messages').lastElementChild;
+ outputs.push([...node.querySelectorAll('.chatCode pre')].map(e=>e.textContent.replace(/\n$/u,"")));
+ log.push(node.textContent);
  }
  const active=(await Storage.get('memory','core210:work:'+FidorlaProjects.id()))?.value;
  clearInterval(timer);
  const project=FidorlaProjects.id();
  const tasks=(await Storage.get('memory','task-memory:v1')).value.tasks;
- const revision=tasks.find(x=>x.request.includes('Liefere V2'));
+ const revision=tasks.find(x=>x.request===original);
  await testApp.Experience217.capture('Untersuche die Gedächtnisorganisation. Mehr Songtexte sollen erfasst werden.',[{role:'assistant',project,text:log.at(-1)}],project);
  const stored=(await Storage.get('memory','core210:experiences')).value;
- return {log,approvals,stored:stored.length,trace:revision?.memoryRefs,refs:active?.versions[1]?.memoryRefs,count:active?.versions.length,title:active?.versions[0]?.parts[0]};
- });
+ return {log,outputs,versions:active.versions,approvals,stored:stored.length,trace:revision?.memoryRefs,refs:active?.versions[1]?.memoryRefs,count:active?.versions.length,title:active?.versions[0]?.parts[0]};
+ },original);
 
  const assert=require('node:assert/strict');
  assert.deepEqual(errors,[]);
  assert.equal(data.stored,1);
+ const [inventory,draft,revision]=data.outputs;
+ assert.equal(inventory.length,0);
+ assert.equal(revision.length,3);
+ assert.deepEqual(revision,data.versions[1].parts);
+ assert.equal(revision[0],'Dancing Cucumber');
+ assert.match(revision[1],/145 BPM, E major, 4\/4/);
+ assert.notEqual(revision[2],draft[2]);
+ assert.match(revision[2],/\[Verse\][\s\S]+\[Chorus\][\s\S]+jukebox light$/);
+ assert.doesNotMatch(data.log.at(-2),/Lokale Prüfung|IndexedDB/);
  assert.equal(data.approvals.length,3);
  assert.deepEqual(data.trace,data.refs);
  assert.equal(data.count,2);assert.equal(data.title,'Dancing Cucumber');

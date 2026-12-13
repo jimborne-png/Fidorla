@@ -152,3 +152,11 @@ test('P27 inventory separates legacy tasks, attributed lessons and rules without
  assert.deepEqual(f.db.get('core210:experiences').value,rows);
  assert.equal(f.calls.length,0);
 });
+test('Explicit inventory about a version remains local even with a delivery verb',async()=>{
+ const f=fixture();
+ f.db.set('core210:experiences',{value:[{text:'Grundsätzlich Songs in Dur'}]});
+ const t='Erstelle mir ausschließlich eine lokale Gedächtnisinventur meiner gespeicherten Präferenzen für V2 von „Dancing Cucumber“.';
+ assert.equal(f.Experience217.songAction(t),'');
+ assert.match(await f.Chain222.run(t),/Grundsätzlich Songs in Dur/);
+ assert.equal(f.calls.length,0);
+});

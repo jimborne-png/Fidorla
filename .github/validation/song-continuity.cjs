@@ -342,3 +342,44 @@ test('P27 inspection with a song mention cannot trigger a new work or revision',
   assert.equal(f.Experience217.preferenceIntent(q),true);
  }
 });
+test('P27 continuation returns all three revised blocks for a multi-step brief',async()=>{
+ const f=fixture();
+ await f.send(order);
+ const t='Prüfe zunächst meine gespeicherten kreativen Nutzerpräferenzen.\nFür „Dancing Cucumber“ wünsche ich mir unter Berücksichtigung der Vorgaben eine zweite Fassung (V2) mit mehr Schwung.\nAusgabe in drei separaten Copycodes.';
+ f.model=x=>blocks(parts(x.work.title,145));
+ await f.send(t);
+ assert.equal(f.answers.at(-1),blocks(parts(cucumber,145)));
+ assert.equal(f.active().versions.length,2);
+ assert.equal(f.calls.at(-1).currentUserMessage,t);
+ assert.equal(f.Experience217.preferenceIntent(t),false);
+});
+test('Original Dancing Cucumber V2 must deliver revised lyrics and stored musical preferences',async()=>{
+ const t=require('node:fs').readFileSync(__dirname+'/dancing-cucumber-v2.txt','utf8').trim();
+ const f=fixture();
+ await f.send(order);
+ const v1=f.active(),pref='Grundsätzlich sollen meine Style-Prompts BPM, Tonart und Taktart enthalten.';
+ f.db.set('core210:experiences',{id:'core210:experiences',value:[{id:'p27',text:pref,scope:'projektübergreifend'}]});
+ const revised=[cucumber,'145 BPM, E major, 4/4, rock and roll with slap bass','[Verse]\nThe pickle jumped the counter with a rhythm in his shoes\nHe took the diner floor and shook the mustard loose\n[Chorus]\nDancing Cucumber, spin me round tonight\nWe got the whole jar jumping in the jukebox light'];
+ f.model=x=>x.creativeExperiences.some(y=>y.text===pref)?blocks(revised):'missing preference';
+ await f.send(t);
+ assert.equal(f.answers.at(-1),blocks(revised));
+ assert.equal(f.active().workId,v1.workId);
+ assert.equal(f.active().versions.length,2);
+ assert.deepEqual(f.active().versions[1].parts,revised);
+ assert.equal(f.calls.at(-1).currentUserMessage,t);
+ assert.equal(f.calls.at(-1).mode,'revise');
+});
+test('Mixed records retain source, priority and song scope without rewriting storage',async()=>{
+ const f=fixture();
+ await f.send(order);
+ const row={id:'mixed',scope:'projektübergreifend',origin:'Nutzer',text:'Verbindlich sind drei Copycodes für Songs. Ich bevorzuge Songs mit Bass. Für „Dancing Cucumber“ im Refrain klatschen. Für „Cold Silver Tinsel“ nur Chor.'};
+ const id='core210:experiences';
+ f.db.set(id,{id,value:[structuredClone(row)]});
+ f.model=x=>blocks(parts(x.work.title,137));
+ await f.send(mixed);
+ const packet=f.calls.at(-1);
+ assert.deepEqual(packet.userRules,['Verbindlich sind drei Copycodes für Songs.']);
+ assert.deepEqual(packet.creativeExperiences.map(x=>x.type),['Werkentscheidung','Präferenz']);
+ assert.deepEqual(f.active().versions.at(-1).memoryRefs.map(x=>x.ref),['mixed#1','mixed#3','mixed#2'].map(k=>id+'/'+k));
+ assert.deepEqual(f.db.get(id).value,[row]);
+});
