@@ -51,6 +51,10 @@ def boot(path,src):
         digest=hashlib.sha256(base64.b64decode(x[1]['image_url']['url'].split(',')[1])).hexdigest() if image else None
         posts.append((packet,digest,data['model']))
         answer=queue.pop(0) if queue else 'UNEXPECTED'
+        if isinstance(answer,int):
+            return r.fulfill(headers=cors,status=answer,json={'error':{'message':'fixture unavailable'}})
+        if isinstance(answer,dict):
+            return r.fulfill(headers=cors,json=answer)
         if not image and 'intent und answer' in data['messages'][0]['content']:answer=json.dumps(dict(intent='CHAT',answer=answer))
         return r.fulfill(headers=cors,json={'choices':[{'message':{'content':answer},'finish_reason':'stop'}],'usage':{'total_tokens':17}})
     browser=pw.chromium.launch_persistent_context(path,executable_path=shutil.which('chromium'),args=['--no-sandbox'])
@@ -106,7 +110,7 @@ def historical():
     assert 'Softwareprojekt' in row['t']
     assert not errors,errors
 
-with sync_playwright() as pw:
+def run():
     ref=subprocess.run(['git','show',old+':index.html'],text=True,capture_output=True)
     if ref.returncode==0:
         with tempfile.TemporaryDirectory() as path:
@@ -252,3 +256,7 @@ with sync_playwright() as pw:
         assert not errors,errors
         print('P34 OK including local deletion with studio assets preserved')
         browser.close()
+
+if __name__=='__main__':
+    with sync_playwright() as pw:
+        run()
