@@ -1,11 +1,14 @@
 """Real legacy import, mixed-release rejection and offline upgrade on loopback."""
-import re, shutil, subprocess
+import re, shutil, subprocess, sys
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 from playwright.sync_api import sync_playwright
 
 previous='2966db65656c61b046e4939e6010eca658aee0dc'
+if '--from-366' in sys.argv:
+    previous='cc2ebd8c24f266b92809b0aec1da218a17093eba'
+start_version='2.3.366' if '--from-366' in sys.argv else '2.3.365'
 names=['index.html','sw.js']
 old={n:subprocess.check_output(['git','show',previous+':'+n]) for n in names}
 new={n:Path(n).read_bytes() for n in names}
@@ -61,7 +64,7 @@ with sync_playwright() as pw:
       q.onsuccess=()=>{q.result.close();resolve(true)}
     })""")
     page.goto(url)
-    assert '2.3.365' in page.title()
+    assert start_version in page.title()
     page.locator('#messages').get_by_text('Alte Unterhaltung').first.wait_for()
     ev("""async()=>{await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});await navigator.serviceWorker.ready}""")
     page.wait_for_function('!!navigator.serviceWorker.controller')
@@ -78,7 +81,7 @@ with sync_playwright() as pw:
     assert before[0]['value'] and before[1]['value']=='Archivzeichen' and 'Abakus' in str(before[-1])
     files['sw.js']=new['sw.js']
     assert ev(update)=='redundant'
-    assert ev('caches.keys()')==['fidorla-v2.3.365'] and ev(snapshot)==before
+    assert ev('caches.keys()')==['fidorla-v'+start_version] and ev(snapshot)==before
     print('Mismatched HTML refused, old cache and data intact')
     files.update(new)
     assert ev(update)=='activated'
