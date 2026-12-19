@@ -38,7 +38,9 @@ for(const domain of ['image','video','game','model','audio','text','analysis','c
   assert.deepEqual(f.calls[1].data.qualityPlan.goals,f.calls[2].data.goals);
   const [rec]=await f.memory.inventory();
   assert.equal(rec.quality.studio,domain);
-  assert.equal(rec.phase,'awaiting_verification');
+  assert.equal(rec.phase,'closed');
+  assert.equal(rec.quality.phase,'reviewed');
+  assert.deepEqual(rec.checkpoint.tests,[]);
   assert.equal(rec.quality.evidence.length,rec.quality.criteria.length);
  });
 }

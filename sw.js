@@ -1,4 +1,5 @@
 'use strict';
+// Release 2.3.370: P39 project task lifecycle, work isolation and recoverable checkpoints.
 // Release 2.3.369: P38 verified local memory, proposal consent and contextual readback.
 // Release 2.3.368: P37 scoped execution receipts, diagnostics and local-only tool output.
 // Release 2.3.367: P36 semantic profile organization, grounded routing and context diagnostics.
@@ -14,7 +15,7 @@
 // Release 2.3.351: Persist refinement drafts pending user confirmation.
 // Release 2.3.335: Remove deleted background dependency. Previous release 2.3.334: Direct HTML project creation routing. Previous release 2.3.333: Time-bounded model rotation. Previous release 2.3.332: Expanded free-model router and refusal failover. Previous release 2.3.331: Budget fallback consent correction. Previous release 2.3.330: Recursive GitHub inventory; previous release: Evidence Journal V1 failure-stop correction; Atomic shell installation cleanup; preserve the active offline cache when an update fails.
 
-const CACHE = 'fidorla-v2.3.369';
+const CACHE = 'fidorla-v2.3.370';
 const APP_VERSION = CACHE.match(/^fidorla-v(.+)$/)?.[1] || 'unbekannt';
 
 async function versionedHtml(response) {

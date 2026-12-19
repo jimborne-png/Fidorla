@@ -609,3 +609,15 @@ for(const problem of ['wrong quote','conflict','missing','unknown','repaired']){
   assert.doesNotMatch(JSON.stringify(audit),/Invented melody/);
  });
 }
+test('P39 correction selects Queen without the pending tempo of Cold',async()=>{
+ const f=fixture(),v=f.active();
+ v.pendingSong={work:{workId:v.workId,versionId:cold,title:cold,parts:parts(cold),revision:1},requestId:'old',changes:['Cold auf 115 BPM']};
+ const t='Nein, überarbeite den Song „Queen of the Set“ auf 125 BPM.';
+ const plan=await f.plan(t,[]);
+ assert.equal(plan.work.title,queen);
+ assert.deepEqual(plan.changes,[t]);
+ await f.run(plan);
+ const tasks=f.db.get('task-memory:v1').value.tasks;
+ assert.ok(tasks.some(x=>x.phase==='paused'&&x.source39.snapshot.requestId==='old'));
+ assert.ok(tasks.some(x=>x.phase==='completed'&&x.checkpoint.tests[0].passed&&x.binding.requestId===plan.requestId));
+});
