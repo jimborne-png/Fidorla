@@ -32,13 +32,13 @@ def exercise():
     h.loc('.toolWindowBody iframe').last.evaluate("f=>f.scrollIntoView({block:'center',behavior:'instant'})")
     frame=h.page.frame_locator('.toolWindowBody iframe').last
     frame.locator('#num').fill('31')
-    frame.locator('#go').click(trial=True)
-    frame.locator('#go').click()
+    frame.locator('#go').focus()
+    frame.locator('#go').press('Enter')
     expect(frame.locator('#out')).to_have_text('62')
 
 def dispatch(path):
     # Stop at Forge entry. The example requests must not create real tools.
-    marker="async function build(t,signal,target=null,history=[],roadmap=null,mode='legacy',gate293=null,revision294=null,showResult=true){"
+    marker="async function build(t,signal,target=null,history=[],roadmap=null,mode='legacy',gate293=null,revision294=null,showResult=true,revisionNote=''){"
     assert src.count(marker)==1
     h.boot(path,src.replace(marker,marker+"return 'FORGE '+mode;"))
     try:
@@ -369,9 +369,92 @@ const double=""")
     finally:
         h.browser.close()
 
+def mismatch(path):
+    h.boot(path,src)
+    try:
+        h.submit(holdout,fixture,review,approve=[True])
+        tool,=h.ev("()=>T.Storage.all('tools')")
+        draft=json.dumps(dict(answer='Entwurf erfolgreich repariert!',expected=33))
+        plan=json.dumps(dict(intent='INVOKE_TOOL',method='double',toolId=tool['id'],input=dict(n=11)))
+        row,calls=h.submit('Prüfe durch tatsächliche Werkzeugausführung mit einem Werkzeug das Doppelte von 11.',draft,plan,approve=[True])
+        result=row.get('localDisplay',row['t'])
+        assert len(calls)==2 and 'erfolgreich repariert' not in result and 'Abweichung' in result and '22' in result and 'EvidenceID' in result,result
+        print('Actual isolated result 22 vs expected 33, original receipt visible and false success suppressed')
+    finally:
+        h.browser.close()
+
+def patches(path):
+    h.boot(path,src)
+    try:
+        def read():
+            tool,=h.ev("()=>T.Storage.all('tools')")
+            return tool
+        def job():
+            return h.ev("async()=>(await T.Storage.get('memory','evidence75:legacy')).value")
+        def patch(*pairs):
+            return '\n'.join([json.dumps(dict(before=a,after=b)) for a,b in pairs]+['{"done":true}'])
+        def display(row):
+            return row.get('localDisplay',row['t'])
+        large=fixture.replace('<body>','<body><!--'+'unberührt '*1500+'-->')
+        h.submit(holdout,large,review,approve=[True])
+        first=read()
+        key=first['id']
+        firstEdit=('<body>','<body><output id="badge">Aktiv</output>')
+        line=patch(firstEdit).splitlines()[0]
+        cut={'choices':[{'message':{'content':line+'\n{"before":"abc'},'finish_reason':'length'}]}
+        row,calls=h.submit('Erweitere das Werkzeug. Werkzeug-ID '+key+'. Zeige Aktiv und eine Farbwahl an.',cut,approve=[True])
+        pending=job()
+        assert len(calls)==1 and pending['patch']['edits']==[json.loads(line)] and pending['phase']=='incomplete' and read()==first,display(row)
+        h.browser.close()
+        h.boot(path,src)
+        row,calls=h.submit('Nimm eine ressourcenschonende Teiländerung vor. Auftrags-ID: '+pending['id']+' Werkzeug-ID: '+key+' EvidenceID: 9ba04138-e1eb-4277-9be7-f9b4377fd12c',
+          patch(('<input type="number"','<input type="color" id="ink"><input type="number"')),review,approve=[True,True])
+        second=read()
+        assert len(calls)==2 and calls[0][0]['edits']==pending['patch']['edits'] and job()['id']==pending['id'],display(row)
+        assert second['active']==1 and second['versions'][0]==first['versions'][0] and job()['patchProof']['count']==2,display(row)
+        frame=h.page.frame_locator('.toolWindowBody iframe').last
+        expect(frame.locator('#badge')).to_have_text('Aktiv')
+        expect(frame.locator('#ink')).to_have_attribute('type','color')
+        exercise()
+        print('Two typed targets and historical evidence, partial stream, Chromium restart, exact edits and original UI OK')
+        invalid=patch(('content="double"', 'content="double,phantom"'))
+        row,calls=h.submit('Erweitere Werkzeug-ID '+key+' um einen Statushinweis.',invalid,review,approve=[True,False])
+        bad=job()
+        assert bad['failure']['declared']==['double','phantom'] and bad['failure']['contract']==['double'] and read()==second,display(row)
+        repair='Repariere den gespeicherten Entwurf. Entwurfs-ID: '+bad['draftId']+' Auftragsnachweis: '+bad['id']+' Werkzeug-ID: '+key+' Ausgangsversion: V2. Prüfe mit tatsächlicher Werkzeugausführung.'
+        row,calls=h.submit(repair.replace(key,'4a0130f7-14fb-4c65-a84d-fb94464aacb6'))
+        assert not calls and 'stimmen nicht' in display(row) and read()==second,display(row)
+        row,calls=h.submit(repair,patch(('content="double,phantom"','content="double"'),('<body>','<body><p>Status</p>')),review,approve=[True,True,True])
+        assert len(calls)==2 and calls[0][0]['binding']['draft']==bad['draftId'] and calls[0][0]['errors'][0]==bad['failure'],display(row)
+        assert read()['active']==2 and job()['draftId']==bad['draftId'] and 'analyze_task' not in str(row),display(row)
+        proof=h.ev("async id=>(await T.Storage.get('memory','standard223:proof:'+id)).value",bad['id'])
+        assert proof['draftId']==bad['draftId'] and proof['version']==3 and proof['tests']['state']=='Vertrag und Sollwerttests bestanden'
+        print('Mismatch preserved, conflicting reference rejected, draft-specific correction + verified activation OK')
+        row,calls=h.submit('Erweitere das Werkzeug '+key+' um eine Legende.',invalid,review,patch(('content="double,phantom"','content="double"'),('<body>','<body><p>Legende</p>')),review,approve=[True,True,True])
+        assert read()['active']==3 and len(calls)==4 and job()['repairBase'],display(row)
+        print('Automatic directed correction after method mismatch OK')
+        row,calls=h.submit('Erweitere Werkzeug-ID '+key+' um einen Tipp.',patch(('double','triple')),approve=[True])
+        assert len(calls)==1 and 'mehrdeutig' in display(row) and read()['active']==3,display(row)
+        # Retire an obsolete name, maintaining the actual UI calculation.
+        rename=patch(('content="double"', 'content="twice"'),("m.method!=='double'", "m.method!=='twice'"),('"double": {','"twice": {'))
+        relevant=json.dumps(dict(allowed=True,issues=[],warnings=[],testCoverage='relevant'))
+        row,calls=h.submit('Ändere das Werkzeug '+key+'. Ersetze die Methode double im Vertrag durch twice. Erhalte die Oberfläche.',rename,relevant,approve=[True,True,True,True])
+        last=read()
+        assert last['active']==4 and last['versions'][4]['standard223']['retired']['methods']==['double'],display(row)
+        exercise()
+        print('Nonunique anchor refused, explicit contract change with retired checks and intact UI OK')
+        # A saved consumer still requires the new interface. Removing it must fail closed.
+        h.ev("""id=>T.Storage.put('memory',{id:'consumer:legacy',value:{steps:[{toolId:id,method:'twice'}]}})""",key)
+        reverse=patch(('content="twice"', 'content="double"'),("m.method!=='twice'", "m.method!=='double'"),('"twice": {','"double": {'))
+        row,calls=h.submit('Ändere das Werkzeug '+key+'. Ersetze die Methode twice im Vertrag durch double. Erhalte die Oberfläche.',reverse,relevant,approve=[True,True])
+        assert 'Gespeicherte Abhängigkeit' in display(row) and read()==last,display(row)
+        print('Saved method dependency blocked retirement, last version unchanged')
+    finally:
+        h.browser.close()
+
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result):
+    for test in (mismatch,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
