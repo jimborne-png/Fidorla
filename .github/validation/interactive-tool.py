@@ -27,8 +27,12 @@ window.addEventListener('message',e=>{
 </script><script type="application/json" id="fidorla-contract">"""+json.dumps(contract)+'</script></body></html>'
 
 def exercise():
+    # Chromium can scroll the parent chat after the iframe input gains focus.
+    # Bring the frame into view before interacting so the pointer stays on the button.
+    h.loc('.toolWindowBody iframe').last.evaluate("f=>f.scrollIntoView({block:'center',behavior:'instant'})")
     frame=h.page.frame_locator('.toolWindowBody iframe').last
     frame.locator('#num').fill('31')
+    frame.locator('#go').click(trial=True)
     frame.locator('#go').click()
     expect(frame.locator('#out')).to_have_text('62')
 
