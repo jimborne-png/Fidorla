@@ -110,6 +110,12 @@ def wrong_result(path):
         assert 'nicht freigegeben' in row['t'] and not h.ev("()=>T.Storage.all('tools')")
         assert h.ev("""async()=> (await T.Storage.all('memory')).some(r=>r.id.startsWith('quality227:draft:')&&r.value.state==='Vertragsprüfung offen')""")
         print('Wrong implementation rejected despite positive review')
+        row,requests=h.submit('Bauauftrag fortsetzen',fixture,review,approve=[True,True,True])
+        assert len(requests)==2 and requests[0][0]['code']==broken
+        assert 'value-mismatch' in requests[0][0]['diagnostic']
+        assert '2/2' in row['t'],row
+        exercise()
+        print('Mismatch -> approved repair of exact failed code -> retest with frozen expectations OK')
     finally:
         h.browser.close()
 
@@ -123,9 +129,140 @@ def decline(path):
     finally:
         h.browser.close()
 
+def limits(path):
+    h.boot(path,src)
+    try:
+        # Two provider length stops, never expose either as a runnable draft.
+        prefix=fixture[:290]
+        cut={'choices':[{'message':{'content':prefix},'finish_reason':'length'}]}
+        row,requests=h.submit(holdout,cut,cut)
+        assert len(requests)==2 and requests[1][0]['unverifiedPartial']==prefix,row
+        assert h.ev("""async prefix=>{
+          const x=(await T.Storage.get('memory','evidence75:legacy')).value;
+          return x.partial===prefix&&x.phase==='incomplete'&&!x.draftId&&!(await T.Storage.all('tools')).length;
+        }""",prefix)
+        row,requests=h.submit('Bauauftrag fortsetzen',approve=[False])
+        assert not requests and 'nicht freigegeben' in str(row)
+        row,requests=h.submit('Bauauftrag fortsetzen',fixture,review,approve=[True,True])
+        assert requests[0][0]['unverifiedPartial']==prefix and len(requests)==2 and '2/2' in row['t']
+        exercise()
+        print('Two length limits, saved partial, transfer refusal, explicit continuation OK')
+    finally:
+        h.browser.close()
+
+def intent(path):
+    page=src.replace('return {editTarget,creativeSelectTool',
+      'window.X={Router,Goal78,Evidence75};return {editTarget,creativeSelectTool')
+    h.boot(path,page)
+    try:
+        h.queue[:]=[json.dumps(dict(answer='gebaut')),json.dumps(dict(intent='CHAT',answer='Rückfrage'))]
+        prev=len(h.posts)
+        reply=h.ev("""async()=>X.Router.ask('Funktionsplan',JSON.stringify({task:'öffne das Werkzeug'}),500,
+          {signal:new AbortController().signal,json:true,maxPosts:2,contractRecovery208:true,retryValidationAcrossModels:true,
+           validate:v=>X.Goal78.issue208(v)===null,validationReason:()=> 'PLAN_UNKNOWN_INTENT'})""")
+        assert json.loads(reply)['answer']=='Rückfrage' and len(h.posts)==prev+2
+        assert not h.ev("()=>T.Storage.all('tools')")
+        assert 'ausgeblendet' in h.ev("X.Evidence75.guard('Das Werkzeug wurde erfolgreich geöffnet.','Werkzeug')")
+        print('Missing intent rejected and corrected on next POST, no execution')
+    finally:
+        h.browser.close()
+
+def sections(path):
+    # Corrupt only the first returned offset, leaving the actual host invocation intact.
+    page=src.replace('return {editTarget,creativeSelectTool',
+      'window.X={Source234,Chain222,Evidence75,EvidenceCycle300,EvidenceJournal327,AnswerReview301,FidorlaProjects,Router,Goal78};return {editTarget,creativeSelectTool')
+    page=page.replace("const r=await Host220.invoke('host:source','read',{...input},signal,null);",
+      """const r=await Host220.invoke('host:source','read',{...input},signal,null);
+      (window.calls??=[]).push({...input});if(window.wrong>0){window.wrong--;r.result.offset=0;}""")
+    h.boot(path,page)
+    try:
+        h.seed()
+        ref=h.ev("async()=>X.Source234.locate(await X.Source234.active(),'Forge.build').id")
+        assert h.ev("""()=>!X.Chain222.continuation236('Prüfe die letzte Systemdiagnose und die bisherige Reparatur.')&&
+            X.Chain222.continuation236('Prüfe die letzte Reparatur am Werkzeug erneut.')==='repair'""")
+        for i in [0,3000,6000,9000]:
+            if i==6000:
+                h.browser.close()
+                h.boot(path,page)
+                h.ev("window.wrong=1")
+            q={0:'source_read '+ref+' offset 0 limit 3000',3000:'Lies den Quellcode weiter.',6000:'Lies ab Offset 6000 weiter.',9000:'Weiter'}[i]
+            row,calls=h.submit(q)
+            msg=row.get('localDisplay',row['t'])
+            assert not calls and 'Offset '+str(i) in msg,(i,msg[:280],row.get('cognition'))
+            assert h.ev("""async ([id,i,msg])=>{
+              const ix=await X.Source234.active(),x=ix.byId.get(id);
+              const {data:d}=await X.EvidenceJournal327.lastRead('legacy',id);
+              return d.offset===i&&d.sha256===ix.hash&&msg.endsWith(ix.js.slice(x.start+i,x.start+Math.min(i+3000,x.chars)));
+            }""",[ref,i,msg])
+            if i==6000:
+                assert h.ev("calls.map(x=>x.offset)")==[6000,6000]
+                assert set(row['cognition']['applied'])>={'change-on-stall','verify-expectations','evidence-first'}
+        print('0, 3000, restart, 6000 (one fault and one retry), 9000: original bytes, journal, zero POSTs')
+        h.ev('window.wrong=2')
+        row,_=h.submit('source_read '+ref+' offset 3000')
+        assert 'nicht bestätigt' in str(row) and h.ev("calls.length")==5
+        assert h.ev("async()=>(await X.EvidenceJournal327.lastRead('legacy')).data.offset")==9000
+        # Simulated planner sends the wrong offset. No source transfer on refusal.
+        plan=dict(actions=[dict(kind='source_search',term='Forge.build'),dict(kind='source_read',term=ref,offset=0,limit=3000)],reason='Test')
+        h.queue[:]=[json.dumps(plan)]
+        h.ev("""id=>{window.job=X.EvidenceCycle300.run('Untersuche '+id+' ab Offset 6000','legacy',new AbortController().signal,{selectedConversation:[{text:'Fremdes Gespräch statt JavaScript'}]});}""",ref)
+        h.page.get_by_role('button',name='Abbrechen',exact=True).last.click(timeout=10000)
+        evidence=h.ev('async()=>(await job).evidence')
+        last=evidence['observations'][-1]
+        assert last['status']=='declined' and 'data' not in last and h.ev('calls.at(-1).offset')==6000,last
+        assert evidence['journalRecovery']['entries'][0]['offset']==9000
+        for draft in ['Offset 6000 erfolgreich gelesen','```js\nFremdes Gespräch statt JavaScript\n```']:
+            error=h.ev("""async draft=>X.AnswerReview301.review(draft,{currentUserMessage:'source_read'},await job,'legacy',new AbortController().signal,'sim',async()=>'{"edits":[]}').then(()=>null,e=>e.message)""",draft)
+            assert error and ('Lesebeleg' in error or 'Codeblock' in error),error
+        print('Persistent fault stops, model offset corrected, transfer denied, both unsupported claims stopped')
+        h.ev("""async()=>{
+          const r=await T.Storage.get('memory','projects:v1');
+          r.value.projects.push({...structuredClone(r.value.projects[0]),id:'island',tasks:[]});
+          r.value.active='island';await T.Storage.put('memory',r);
+        }""")
+        h.page.reload();h.wait('window.ready')
+        row,requests=h.submit('Lies den Quellcode weiter.')
+        assert not requests and 'Keine aktuelle Quellreferenz' in str(row)
+        print('Independent project cannot continue private source cursor')
+    finally:
+        h.browser.close()
+
+def resume(path):
+    # Simulate the deadline at the first review, after the generator returned a complete candidate.
+    marker="const raw=await Router.ask('Beachte den verbindlichen technischen Katalog"
+    assert marker in src
+    broken=src.replace(marker,"throw Error('Gesamtzeitlimit erreicht');"+marker)
+    h.boot(path,broken)
+    try:
+        h.seed()
+        h.ev("""()=>T.rows.push({role:'user',t:'Idee für ein interaktives Werkzeug mit Klang und zwei Tasten?'},{role:'assistant',t:'Ein eigenes Instrument mit Startknopf und Regler wäre möglich.'})""")
+        row,req=h.submit('Dann setze das jetzt um',fixture)
+        assert len(req)==1 and len(req[0][0]['conversation'])==2 and 'Gesamtzeitlimit' in str(row),row
+        before=h.ev("async()=>(await T.Storage.get('memory','evidence75:legacy')).value")
+        assert before['phase']=='incomplete' and before['draftId']
+        assert not h.ev("()=>T.Storage.all('tools')")
+        print('Deadline: original request, linked candidate and hash persisted')
+    finally:
+        h.browser.close()
+    h.boot(path,src)
+    try:
+        h.submit('Hallo!', 'Hallo zurück!')
+        row,_=h.submit('Offene Aufträge')
+        inv=row['t']
+        key=next(line.split(' · ')[0] for line in inv.splitlines() if ' · Bau · ' in line)
+        row,req=h.submit('Auftrag wiederaufnehmen: '+key,review,approve=[True,True])
+        assert len(req)==1 and req[0][0]['code']==fixture and '2/2' in row['t'],row
+        tool,=h.ev("()=>T.Storage.all('tools')")
+        assert tool['versions'][0]['draft227']==before['draftId']
+        assert before['id'] in row['t']
+        exercise()
+        print('After restart and topic switch: 1 review, no regeneration, 2/2, same draft ID, UI OK')
+    finally:
+        h.browser.close()
+
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (dispatch,build,decline,wrong_result):
+    for test in (sections,resume,intent,limits,dispatch,build,decline,wrong_result):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
