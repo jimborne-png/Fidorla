@@ -10290,7 +10290,9 @@ try{
  const normalized=names.map(n=>map.get(n)||n);
  if(new Set(normalized).size!==names.length)return null;
  const declared=(metas[0].getAttribute('content')||'').split(',').map(n=>n.trim());
- if(declared.some(n=>!valid(n)&&!map.has(n))||!equal(declared.map(n=>map.get(n)||n).sort(),[...normalized].sort()))return null;
+ const declaredNames=declared.map(n=>map.get(n)||n);
+ if(declared.some(n=>!valid(n)&&!map.has(n))||new Set(declaredNames).size!==declaredNames.length||
+    declaredNames.some(n=>!normalized.includes(n))||names.some(n=>valid(n)&&!declaredNames.includes(n)))return null;
  const renamed={...original,methods:Object.fromEntries(names.map(n=>[map.get(n)||n,original.methods[n]]))};
  const edits=[],add=(start,end,after)=>edits.push({start,end,after});
  const blocks=[...code.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/giu)];
@@ -10314,16 +10316,29 @@ try{
   if(el.hasAttribute('src'))return null;
   const body=el.textContent,offset=blockFor(body);
   const ast=globalThis.acorn.parse(body,{ecmaVersion:'latest',sourceType:type==='module'?'module':'script'});
-  const nodes=[],stack=[ast],dispatch=new Set();
-  while(stack.length){
-   const n=stack.pop();if(!n||typeof n!=='object')continue;
-   if(typeof n.type==='string'){nodes.push(n);if(nodes.length>60000)return null;}
-   if(n.type==='BinaryExpression'&&['===','!==','==','!='].includes(n.operator)){
-    if(methodExpr(n.left))dispatch.add(n.right);
-    if(methodExpr(n.right))dispatch.add(n.left);
+  const walk=root=>{
+   const out=[],stack=[root];
+   while(stack.length){
+    const n=stack.pop();if(!n||typeof n!=='object')continue;
+    if(typeof n.type==='string'){out.push(n);if(out.length>60000)throw Error('AST-Grenze');}
+    for(const v of Object.values(n)){if(Array.isArray(v))stack.push(...v);else if(v&&typeof v==='object')stack.push(v);}
    }
-   if(n.type==='SwitchStatement'&&methodExpr(n.discriminant))for(const c of n.cases)if(c.test)dispatch.add(c.test);
-   for(const v of Object.values(n)){if(Array.isArray(v))stack.push(...v);else if(v&&typeof v==='object')stack.push(v);}
+   return out;
+  };
+  const nodes=walk(ast),dispatch=new Set();
+  for(const n of nodes){
+   const c=n.callee;
+   const listener=n.type==='CallExpression'&&(c?.type==='Identifier'?c.name:c?.type==='MemberExpression'?(c.computed?c.property?.value:c.property?.name):null)==='addEventListener'&&n.arguments[0]?.value==='message'&&['ArrowFunctionExpression','FunctionExpression'].includes(n.arguments[1]?.type);
+   if(!listener)continue;
+   const handler=walk(n.arguments[1]);
+   if(!handler.some(x=>x.type==='Literal'&&x.value==='fidorla-invoke'))continue;
+   for(const x of handler){
+    if(x.type==='BinaryExpression'&&['===','!==','==','!='].includes(x.operator)){
+     if(methodExpr(x.left))dispatch.add(x.right);
+     if(methodExpr(x.right))dispatch.add(x.left);
+    }
+    if(x.type==='SwitchStatement'&&methodExpr(x.discriminant))for(const b of x.cases)if(b.test)dispatch.add(b.test);
+   }
   }
   for(const n of nodes){
    if(n.type==='TemplateElement'&&map.has(n.value?.cooked))return null;
