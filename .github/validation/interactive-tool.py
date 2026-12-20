@@ -450,9 +450,14 @@ def stream_resume(path):
         assert [x['kind'] for x in pending['revision378']['attempts']][-2:]==['transport','incomplete']
         print('Simulated SSE disconnect, alternate eligible model and another interruption retained both edits')
         for edit,reason in [(dict(status,after='conflict'),'Widersprüchliche'),(dict(before='body>',after='x'),'mehrdeutig'),
-                            (dict(before='<body><!--',after='y'),'überlappt')]:
-            row,calls=h.submit(resume,json.dumps(edit)+'\n{"done":true}',approve=[True])
-            assert len(calls)==1 and reason in str(row) and job()['patch']==pending['patch'],row['t'][:450]
+                            (dict(before='<body><!--',after='y'),'Gleiche Patchposition')]:
+            store(pending)
+            row,calls=h.submit(resume,json.dumps(edit)+'\n{"done":true}','{"done":true}',approve=[True])
+            saved=job()['patch']
+            assert len(calls)==2 and reason in str(row) and saved['edits']==pending['patch']['edits'],row['t'][:450]
+            assert saved['hash']==pending['patch']['hash'] and saved['conflicts379']['pending'][0]['block']['origin']=='generated'
+            assert calls[1][0]['repair'][0]['ref']=='C1'
+        store(pending)
         # An exact replay must not insert the same element twice.
         page=json.dumps(status)+'\n'+json.dumps(legend)+'\n{"more":true}'
         end=json.dumps(dict(before='</title>',after=' V2</title>'))+'\n{"done":true}'
@@ -462,6 +467,111 @@ def stream_resume(path):
         assert saved['active']==1 and saved['versions'][1]['code'].count(status['after'])==1
         exercise()
         print('Live SSE browser shutdown, restart, tampered hash, conflict, overlap, duplicate and two-page revision OK')
+    finally:
+        h.browser.close()
+
+def anchor_conflicts(path):
+    # Simulated providers. Real Router, IndexedDB, SHA-256, UI and candidate tests.
+    source=src.replace('const Source234=','const Source234=window.compact379=')
+    h.boot(path,source)
+    try:
+        cases=h.ev("""()=>{
+          const a={before:'bc',after:'X',offset:1};
+          const probe=(x,prior=[])=>{
+            try{compact379.applyCompact('abcde',[...prior,{...a,...x}]);return 'accepted'}
+            catch(e){return e.patchFault.code}
+          };
+          return [probe({offset:-1}),probe({offset:1.2}),probe({offset:9}),probe({offset:0}),
+           probe({offset:4}),probe({after:'bc'}),probe({},[a]),probe({offset:0},[a]),
+           probe({offset:2},[a]),probe({before:'x'.repeat(16001)}),probe({after:'x'.repeat(20001)})];
+        }""")
+        assert cases==['negative_offset','offset_type','offset_range','mismatch','range','noop','same_offset',
+                       'wrong_order','overlap','anchor_limit','replacement_limit'],cases
+        def job():
+            return h.ev("async()=>(await T.Storage.get('memory','evidence75:legacy')).value")
+        def store(value):
+            h.ev("value=>T.Storage.put('memory',{id:'evidence75:legacy',value})",value)
+        def lines(*edits):
+            return '\n'.join(map(json.dumps,edits))+'\n{"done":true}'
+        def tools():
+            return h.ev("()=>T.Storage.all('tools')")
+        large=fixture.replace('</head>','<!--'+'Basis '*2800+'--></head>')
+        h.submit(holdout,large,review,approve=[True])
+        first,=tools()
+        status=dict(before='<body>',after='<body><span>Status</span>')
+        legend=dict(before='<input type="number"',after='<label>Wert</label><input type="number"')
+        foot=dict(before='</body>',after='<footer>Info</footer></body>')
+        overlap=dict(before='ody><input',after='ody><label>Wert</label><input')
+        task='Erweitere Werkzeug-ID '+first['id']+' um Status, Legende und Fußzeile.'
+        resume='Bauauftrag fortsetzen'
+        row,calls=h.submit(task,lines(status,overlap,foot),lines(dict(repair='C1',edits=[status])),approve=[True])
+        pending=job()
+        assert len(calls)==2 and tools()==[first] and pending['patch']['edits']==[status,foot],row['t'][:600]
+        assert calls[0][2]!=calls[1][2] and calls[1][0]['edits']==[status,foot]
+        assert calls[1][0]['section']['previousFailures']==1 and calls[1][0]['repair'][0]['code']=='overlap'
+        issue,=pending['patch']['conflicts379']['pending']
+        assert issue['code']=='overlap' and issue['last']=='scope'
+        logs=h.ev("async()=>(await T.Storage.all('memory')).filter(x=>x.id.startsWith('anchor379:'))")
+        assert len(logs)==2
+        event,=[r['value'] for r in logs if r['value']['code']=='overlap']
+        assert event['binding']['baseHash']==pending['patch']['baseHash']==event['binding']['sourceHash']
+        assert event['block']['origin']==event['other']['origin']=='generated' and len(event['other']['blockHash'])==64
+        h.browser.close()
+        h.boot(path,source)
+        assert job()==pending
+        corrupt=json.loads(json.dumps(pending))
+        corrupt['patch']['conflicts379']['pending']=[]
+        store(corrupt)
+        row,calls=h.submit(resume,approve=[True])
+        assert not calls and 'geändert' in str(row) and tools()==[first],row['t'][:500]
+        # An intact, SHA-bound prior record containing a conflicting block.
+        # Seed the old format only in this temporary profile.
+        h.ev("""async ([j,bad])=>{
+          const p=j.patch,{edits,hash,rollbackCount,contextHash,conflicts379,...binding}=p;
+          const sha=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(data))))).map(v=>v.toString(16).padStart(2,'0')).join('');
+          delete p.conflicts379;
+          p.edits.splice(1,0,bad);
+          p.hash=await sha([binding,p.edits]);
+          p.contextHash=await sha([j.project,j.request,p.hash,p.rollbackCount]);
+          await T.Storage.put('memory',{id:'evidence75:legacy',value:j});
+        }""",[pending,overlap])
+        row,calls=h.submit(resume,lines(dict(repair='other',edits=[legend])),lines(),approve=[True])
+        issue,=job()['patch']['conflicts379']['pending']
+        assert issue['block']['origin']==issue['other']['origin']=='stored' and issue['code']=='overlap'
+        assert len(calls)==2 and calls[0][0]['edits']==[status,foot] and tools()==[first]
+        h.browser.close()
+        h.boot(path,source)
+        row,calls=h.submit(resume,lines(dict(repair='C1',edits=[legend])),review,approve=[True,True])
+        assert len(calls)==2 and calls[0][0]['repair'][0]['ref']=='C1' and calls[0][0]['edits']==[status,foot],row['t'][:500]
+        second,=tools()
+        assert second['active']==1 and second['versions'][0]==first['versions'][0]
+        expected=large
+        for edit in [status,legend,foot]:
+            expected=expected.replace(edit['before'],edit['after'])
+        assert second['versions'][1]['code']==expected
+        exercise()
+        print('Compact diagnoses',cases,'stored/generated overlap, locked edits, SHA guard, two restarts, selective repair and original method OK')
+        # Three faults in a single response. The final marker alone or a
+        # misdirected replacement must not consume any unresolved target.
+        huge=dict(before='<!--'+'Basis '*2800+'-->',after='<!--Neu-->')
+        missing=dict(before='</title >',after=' V3</title>')
+        button=dict(before='Verdoppeln</button>',after='Doppelt</button>')
+        intermediate=dict(before='Doppelt</button>',after='<small>Hinweis</small>')
+        shorter=dict(before='<!--Basis ',after='<!--Neu Basis ')
+        exact=dict(before='</title>',after=' V3</title>')
+        hint=dict(before='<output id="out">',after='<small>Hinweis</small><output id="out">')
+        fix=lines(dict(repair='C1',edits=[shorter]),dict(repair='C2',edits=[exact]),
+                  dict(repair='C3',edits=[hint]))
+        row,calls=h.submit('Erweitere Werkzeug-ID '+first['id']+' um Titel V3 und Hinweis am Knopf Doppelt.',
+                           lines(huge,missing,button,intermediate),fix,review,approve=[True,True])
+        assert len(calls)==3 and calls[1][0]['edits']==[button],row['t'][:600]
+        assert [x['code'] for x in calls[1][0]['repair']]==['anchor_limit','missing','intermediate']
+        for edit in [button,shorter,exact,hint]:
+            expected=expected.replace(edit['before'],edit['after'])
+        third,=tools()
+        assert third['active']==2 and third['versions'][2]['code']==expected
+        exercise()
+        print('Three targeted repairs in one attempt, shortened anchor, stale text and intermediate-only anchor OK')
     finally:
         h.browser.close()
 
@@ -536,9 +646,12 @@ def patch_blocks(path):
             row,calls=h.submit(resume,reply,approve=[True])
             assert len(calls)==1 and calls[0][0]['edits']==[status] and reason in str(row),row['t'][:500]
             assert job()['patch']==pending['patch'] and read()==first
-        formatted='```jsonl\r\n'+json.dumps(legend,indent=2)+'\r\n{\n "done": true\n}\r\n```'
-        row,calls=h.submit(resume,formatted,review,approve=[True,True])
-        assert len(calls)==2 and calls[0][0]['edits']==[status] and job()['id']==pending['id'],row['t'][:500]
+        # Ambiguous generated anchor. Only a wider, unique anchor qualifies.
+        bad=json.dumps(dict(before='input',after='<span>Wert</span>input'))+'\n{"done":true}'
+        formatted='```jsonl\r\n'+json.dumps(dict(repair='C1',edits=[legend]),indent=2)+'\r\n{\n "done": true\n}\r\n```'
+        row,calls=h.submit(resume,bad,formatted,review,approve=[True,True])
+        assert len(calls)==3 and calls[0][0]['edits']==[status] and job()['id']==pending['id'],row['t'][:500]
+        assert calls[1][0]['repair'][0]['code']=='ambiguous'
         second=read()
         assert second['active']==1 and second['versions'][0]==first['versions'][0] and job()['patchProof']['count']==2
         expected=large.replace(status['before'],status['after']).replace(legend['before'],legend['after'])
@@ -569,7 +682,15 @@ def patch_blocks(path):
             const size=s.block(row.p,row.m,6500).maxBlockChars;
             return {size,within:size<=1500};
           };
-          const control=probe({...plan,evidence:[]}),trial=probe(plan);
+          const without={...plan,evidence:[]};
+          const control=probe(without),trial=probe(plan);
+          if(transfer.revisionAdvice378(without).anchorLessons.length!==0)throw Error('Control contaminated');
+          const [repair]=plan.evidence[0].at(-1).repairs;
+          const original=await T.Storage.get('memory',repair.event);
+          await T.Storage.put('memory',{id:original.id,value:{...original.value,before:'tampered'}});
+          const tampered=await transfer.revisionPlan378('legacy',id,17000);
+          await T.Storage.put('memory',original);
+          if(tampered.evidence.length)throw Error('Unverified conflict transferred');
           const unrelated=await transfer.revisionPlan378('legacy',id,100);
           const foreign=await transfer.revisionPlan378('other',id,17000);
           return {control,trial,matched:plan.evidence.length,unrelated:unrelated.evidence.length,foreign:foreign.evidence.length};
@@ -578,7 +699,8 @@ def patch_blocks(path):
         assert comparison['trial']['within'] and not comparison['control']['within'],comparison
         change=json.dumps(dict(before='<body>',after='<body><p>Quadrat</p>'))+'\n{"done":true}'
         row,calls=h.submit('Erweitere Werkzeug-ID '+other['id']+' um die Überschrift Quadrat.',change,review,approve=[True,True])
-        assert calls[0][0]['development']['revisionAdvice']['confirmedRevisions']==1
+        advice=calls[0][0]['development']['revisionAdvice']
+        assert advice['confirmedRevisions']==1 and advice['anchorLessons']==['Anker um eindeutigen unveränderten Kontext erweitern.'],advice
         assert len(calls)==2 and calls[0][0]['section']['relatedRecoveries']==1 and calls[0][0]['section']['maxBlockChars']<=1500,calls[0][0]['section']
         updated=h.ev("id=>T.Storage.get('tools',id)",other['id'])
         assert updated['active']==1 and updated['versions'][0]==other['versions'][0],row['t'][:450]
@@ -642,8 +764,8 @@ def patches(path):
         row,calls=h.submit('Erweitere das Werkzeug '+key+' um eine Legende.',invalid,review,patch(('content="double,phantom"','content="double"'),('<body>','<body><p>Legende</p>')),review,approve=[True,True,True])
         assert read()['active']==3 and len(calls)==4 and job()['repairBase'],display(row)
         print('Automatic directed correction after method mismatch OK')
-        row,calls=h.submit('Erweitere Werkzeug-ID '+key+' um einen Tipp.',patch(('double','triple')),approve=[True])
-        assert len(calls)==1 and 'mehrdeutig' in display(row) and read()['active']==3,display(row)
+        row,calls=h.submit('Erweitere Werkzeug-ID '+key+' um einen Tipp.',patch(('double','triple')),'{"done":true}',approve=[True])
+        assert len(calls)==2 and 'mehrdeutig' in display(row) and read()['active']==3,display(row)
         # Retire an obsolete name, maintaining the actual UI calculation.
         rename=patch(('content="double"', 'content="twice"'),("m.method!=='double'", "m.method!=='twice'"),('"double": {','"twice": {'))
         relevant=json.dumps(dict(allowed=True,issues=[],warnings=[],testCoverage='relevant'))
@@ -975,7 +1097,7 @@ def method_names(path):
 
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (inspect_draft,method_names,migration,mismatch,open_work,stream_resume,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result):
+    for test in (inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
