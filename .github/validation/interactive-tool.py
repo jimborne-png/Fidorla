@@ -387,6 +387,211 @@ def mismatch(path):
     finally:
         h.browser.close()
 
+def stream_resume(path):
+    # Simulate the transport only. Close the browser while read() is pending,
+    # before any finish marker, network error or catch block can save state.
+    h.boot(path,src)
+    try:
+        large=fixture.replace('<body>','<body><!--'+'Inhalt '*2300+'-->')
+        h.submit(holdout,large,review,approve=[True])
+        first,=h.ev("()=>T.Storage.all('tools')")
+        status=dict(before='<body>',after='<body><span title="}">Status</span>')
+        legend=dict(before='<input type="number"',after='<label>Wert</label><input type="number"')
+        message=json.dumps(status)
+        h.ev("""parts=>{
+          const real=window.fetch;
+          window.fetch=async (url,opts)=>{
+            if(!String(url).includes('api.groq.com')||opts?.method!=='POST')return real(url,opts);
+            const stream=new ReadableStream({start(controller){
+              for(const content of parts)controller.enqueue(new TextEncoder().encode('data: '+JSON.stringify({choices:[{delta:{content}}]})+'\\n\\n'));
+            }});
+            return new Response(stream,{headers:{'Content-Type':'text/event-stream'}});
+          }
+        }""",[message[:message.index('\\')+1],message[message.index('\\')+1:],'\n{"before":"partial'])
+        h.loc('#prompt').fill('Erweitere Werkzeug-ID '+first['id']+' um Status und Legende.')
+        h.loc('#send').click()
+        h.page.get_by_role('button',name='Ja',exact=True).last.click()
+        h.wait("(async()=>!!(await T.Storage.get('memory','evidence75:legacy'))?.value.patch?.edits?.length)()")
+        assert h.ev('()=>T.busy')
+        h.browser.close()
+        h.boot(path,src)
+        def job():
+            return h.ev("async()=>(await T.Storage.get('memory','evidence75:legacy')).value")
+        pending=job()
+        assert pending['patch']['edits']==[status]
+        def store(value):
+            h.ev("value=>T.Storage.put('memory',{id:'evidence75:legacy',value})",value)
+        resume='Bauauftrag fortsetzen'
+        store(dict(pending,patch=dict(pending['patch'],hash='0'*64)))
+        row,calls=h.submit(resume,approve=[True])
+        assert not calls and 'Teiländerungen nicht' in str(row),row['t'][:450]
+        store(pending)
+        # Simulated network interruption after one additional complete object.
+        # Router must rebuild the next eligible model's actual request.
+        extra=dict(before='</body>',after='<footer>Info</footer></body>')
+        h.ev("""content=>{
+          const real=window.fetch;
+          window.fetch=async (url,opts)=>{
+            if(!String(url).includes('api.groq.com')||opts?.method!=='POST')return real(url,opts);
+            window.fetch=real;
+            window.failedModel=JSON.parse(opts.body).model;
+            let sent=false;
+            return new Response(new ReadableStream({pull(controller){
+              if(sent){controller.error(new TypeError('simulated disconnect'));return}
+              sent=true;
+              controller.enqueue(new TextEncoder().encode('data: '+JSON.stringify({choices:[{delta:{content}}]})+'\\n\\n'));
+            }}),{headers:{'Content-Type':'text/event-stream'}});
+          }
+        }""",json.dumps(extra)+'\n{"before":"cut')
+        row,calls=h.submit(resume,'{"before":"partial',approve=[True])
+        pending=job()
+        assert len(calls)==1 and calls[0][2]!=h.ev('()=>window.failedModel'),row['t'][:500]
+        assert pending['patch']['edits']==calls[0][0]['edits']==[status,extra],row['t'][:500]
+        assert [x['kind'] for x in pending['revision378']['attempts']][-2:]==['transport','incomplete']
+        print('Simulated SSE disconnect, alternate eligible model and another interruption retained both edits')
+        for edit,reason in [(dict(status,after='conflict'),'Widersprüchliche'),(dict(before='body>',after='x'),'mehrdeutig'),
+                            (dict(before='<body><!--',after='y'),'überlappt')]:
+            row,calls=h.submit(resume,json.dumps(edit)+'\n{"done":true}',approve=[True])
+            assert len(calls)==1 and reason in str(row) and job()['patch']==pending['patch'],row['t'][:450]
+        # An exact replay must not insert the same element twice.
+        page=json.dumps(status)+'\n'+json.dumps(legend)+'\n{"more":true}'
+        end=json.dumps(dict(before='</title>',after=' V2</title>'))+'\n{"done":true}'
+        row,calls=h.submit(resume,page,end,review,approve=[True,True])
+        assert len(calls)==3 and calls[1][0]['edits']==[status,extra,legend] and job()['patchProof']['count']==4,row['t'][:500]
+        saved,=h.ev("()=>T.Storage.all('tools')")
+        assert saved['active']==1 and saved['versions'][1]['code'].count(status['after'])==1
+        exercise()
+        print('Live SSE browser shutdown, restart, tampered hash, conflict, overlap, duplicate and two-page revision OK')
+    finally:
+        h.browser.close()
+
+def open_work(path):
+    h.boot(path,src.replace('const Learning306=','window.ow=OpenWork305;const Learning306='))
+    try:
+        for q in ['Prüfe rein lesend die vorhandenen Testfälle und Sollwerte.',
+                  'Nur lesen. Vergleiche die Werkzeuge mittels A/A/B.',
+                  'Analysiere ausschließlich lesend die Funktionstests. Führe keine Tests aus.',
+                  'Prüfe die Sollwerte ohne Funktionstests.']:
+            flags=h.ev('q=>ow.policy(q)',q)
+            assert flags['noExec'] and not flags['wantsTest'],flags
+        assert h.ev("()=>ow.policy('Führe isolierte Funktionstests durch.').wantsTest")
+        result=h.ev("""async()=>{
+          const q='Prüfe rein lesend die Testfälle der registrierten Werkzeuge anhand des Bestands.';
+          let step=0;
+          const ask=async (_,raw,optsBudget,opts)=>{
+            const data=JSON.parse(raw);
+            const v=step++===0?{strategy:'Bestandsprüfung',...(data.originalSections?{criteria:data.originalSections.map(()=>'Bestand lesen')}:{requirements:[{quote:q,criterion:'Bestand prüfen'}]})}
+             :step===2?{action:'call',toolId:'host:tools',method:'list',input:{},reason:'Werkzeugregister sichten'}
+             :step===5?{action:'call',toolId:'host:quality',method:'list',input:{},reason:'Prüfberichte lesen'}
+             :{action:'finish',answer:'Stand der Nachweise',lesson:null,requirements:data.plan.requirements.map(x=>({id:x.id,status:'supported',evidence:step<6?['invented']:data.observations.filter(o=>o.evidenceId).map(o=>o.evidenceId),note:'Bestand'}))};
+            if(!opts.validate(v))throw Error('Rejected step '+step+' '+JSON.stringify(v));
+            return JSON.stringify(v);
+          };
+          const answer=await ow.run(q,'legacy',new AbortController().signal,{ask,ready:()=>true,model:()=> 'simulation'});
+          const rec=(await T.Storage.all('memory')).find(r=>r.id.startsWith('open-work305:legacy:'))?.value;
+          return {step,answer:answer.slice(0,350),calls:rec?.hostCalls,tests:rec?.testRequests,state:rec?.state,
+            reason:rec?.stopReason,actions:rec?.decisions.map(x=>x.action),gates:rec?.result?.gates,domain:rec?.result?.domainCompletionVerified};
+        }""")
+        assert result['tests']==0 and result['actions']==['call','finish','finish','call','finish'],result
+        assert result['state']=='model-supported-with-host-evidence' and result['domain']==False and result['gates']['requiredTestReadBack'] is None,result
+        print('Read-only OpenWork: two unsupported finishes, additional source, zero executions, no domain claim OK')
+    finally:
+        h.browser.close()
+
+def patch_blocks(path):
+    h.boot(path,src)
+    try:
+        def read():
+            tool,=h.ev("()=>T.Storage.all('tools')")
+            return tool
+        def job():
+            return h.ev("async()=>(await T.Storage.get('memory','evidence75:legacy')).value")
+        large=fixture.replace('<body>','<body><!--'+'unberührt '*1500+'-->')
+        h.submit(holdout,large,review,approve=[True])
+        first=read()
+        request='Erweitere Werkzeug-ID '+first['id']+' um einen Status und eine Legende.'
+        resume='Bauauftrag fortsetzen'
+        status=dict(before='<body>',after='<body>\n<output id="badge">Aktiv</output>')
+        legend=dict(before='<input type="number"',after='<span id="legend" title="} {">Wert</span>\n<input type="number"')
+        # Ordinary provider STOP, even though the last JSON string was cut.
+        broken=json.dumps(status)+'\n{"before":"unfinished'
+        row,calls=h.submit(request,broken,approve=[True])
+        pending=job()
+        assert len(calls)==1 and read()==first and pending['phase']=='incomplete',row['t'][:500]
+        assert pending['patch']['edits']==[status] and 'unfinished' not in str(pending)
+        assert resume in str(row) and 'Gesicherte Änderungen: 1' in str(row),row['t'][:500]
+        h.browser.close()
+        h.boot(path,src.replace('MainMenu80.mount();','window.ev378=Evidence75;MainMenu80.mount();'))
+        # A stale response must not overwrite edits saved during transmission.
+        assert h.ev("""async pending=>{
+          const stale={...pending,patch:null};
+          try{await ev378.updateBuild(stale,{patch:null},stale);return false}
+          catch(e){return e.message.includes('zwischenzeitlich geändert')}
+        }""",pending)
+        assert job()==pending
+        # Invalid JSON may not be skipped to reach a later completion marker.
+        for reply,reason in [('{"before":oops}\n{"done":true}','Ungültiges JSON'),
+                             ('{"done":true}\n'+json.dumps(legend),'Daten nach Patchabschluss'),
+                             ('{"before":"<body>","after":"x","done":true}','Ungültige Felder')]:
+            row,calls=h.submit(resume,reply,approve=[True])
+            assert len(calls)==1 and calls[0][0]['edits']==[status] and reason in str(row),row['t'][:500]
+            assert job()['patch']==pending['patch'] and read()==first
+        formatted='```jsonl\r\n'+json.dumps(legend,indent=2)+'\r\n{\n "done": true\n}\r\n```'
+        row,calls=h.submit(resume,formatted,review,approve=[True,True])
+        assert len(calls)==2 and calls[0][0]['edits']==[status] and job()['id']==pending['id'],row['t'][:500]
+        second=read()
+        assert second['active']==1 and second['versions'][0]==first['versions'][0] and job()['patchProof']['count']==2
+        expected=large.replace(status['before'],status['after']).replace(legend['before'],legend['after'])
+        assert second['versions'][1]['code']==expected
+        exercise()
+        print('Truncated JSON at STOP, verified prefix after restart, invalid replies blocked, multiline JSONL and original UI OK')
+        # Independent receiver: different source, method, contract, and oracle.
+        # The provider is simulated. The host actually runs the receiver iframe.
+        donor=job()['patchProof']
+        attempts=donor['strategy']['attempts']
+        assert attempts[0]['size']>attempts[-1]['size'] and attempts[0]['model']!=attempts[1]['model'],attempts
+        receiver_spec=dict(version='1',methods=dict(square=dict(contract['methods']['double'],
+            description='Quadrat einer ganzen Zahl',tests=[dict(input=dict(n=3),expected=9)])))
+        receiver=(large.replace(json.dumps(contract),json.dumps(receiver_spec)).replace('Farbklang','Quadratbrett')
+                  .replace('double','square').replace('n=>n*2','n=>n*n').replace('Verdoppeln','Quadrieren'))
+        h.submit('Erstelle ein interaktives Werkzeug namens Quadratbrett. Quadriere per Knopf den Eingabewert.',receiver,review,approve=[True])
+        tools=h.ev("()=>T.Storage.all('tools')")
+        other,=[t for t in tools if t['id']!=first['id']]
+        h.browser.close()
+        h.boot(path,src.replace('MainMenu80.mount();','window.transfer=ExperienceTransfer296;MainMenu80.mount();'))
+        # Same roster and output budget in both arms. Predetermine a synthetic
+        # transport ceiling, not a claim about a real provider's performance.
+        comparison=h.ev("""async id=>{
+          const plan=await transfer.revisionPlan378('legacy',id,17000);
+          const probe=data=>{
+            const s=transfer.revisionStrategy378(data,[]);
+            const row=s.order([{p:'groq',m:'llama-3.3-70b-versatile'},{p:'groq',m:'llama-3.1-8b-instant'}])[0];
+            const size=s.block(row.p,row.m,6500).maxBlockChars;
+            return {size,within:size<=1500};
+          };
+          const control=probe({...plan,evidence:[]}),trial=probe(plan);
+          const unrelated=await transfer.revisionPlan378('legacy',id,100);
+          const foreign=await transfer.revisionPlan378('other',id,17000);
+          return {control,trial,matched:plan.evidence.length,unrelated:unrelated.evidence.length,foreign:foreign.evidence.length};
+        }""",other['id'])
+        assert comparison['matched']==1 and comparison['foreign']==comparison['unrelated']==0,comparison
+        assert comparison['trial']['within'] and not comparison['control']['within'],comparison
+        change=json.dumps(dict(before='<body>',after='<body><p>Quadrat</p>'))+'\n{"done":true}'
+        row,calls=h.submit('Erweitere Werkzeug-ID '+other['id']+' um die Überschrift Quadrat.',change,review,approve=[True,True])
+        assert calls[0][0]['development']['revisionAdvice']['confirmedRevisions']==1
+        assert len(calls)==2 and calls[0][0]['section']['relatedRecoveries']==1 and calls[0][0]['section']['maxBlockChars']<=1500,calls[0][0]['section']
+        updated=h.ev("id=>T.Storage.get('tools',id)",other['id'])
+        assert updated['active']==1 and updated['versions'][0]==other['versions'][0],row['t'][:450]
+        holdouts=h.ev("""async t=>{
+          const rows=[];
+          await core.revisionBatch(t,'square',[{input:{n:-8}},{input:{n:17}}],null,r=>{rows.push(r.result);return true;});
+          return rows;
+        }""",updated)
+        assert holdouts==[64,289],holdouts
+        print('Cross-tool recovery: simulated size ceiling',comparison,'independent square holdouts',holdouts)
+    finally:
+        h.browser.close()
+
 def patches(path):
     h.boot(path,src)
     try:
@@ -770,7 +975,7 @@ def method_names(path):
 
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (inspect_draft,method_names,migration,mismatch,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result):
+    for test in (inspect_draft,method_names,migration,mismatch,open_work,stream_resume,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
