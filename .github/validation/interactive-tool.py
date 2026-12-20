@@ -462,7 +462,7 @@ def method_names(path):
         candidate=(fixture.replace('content="double"', 'content="double,doubleValue"')
                    .replace("m.method!=='double'", "m.method!=='double'&&m.method!=='doubleValue'")
                    .replace(json.dumps(contract),json.dumps(both)))
-        recover="([code,active])=>window.standard.repairDraftMethodNames375(code,active)"
+        recover="([code,active,next=null])=>window.standard.repairDraftMethodNames375(code,active,next)"
         before=len(h.posts)
         fixed=h.ev(recover,[candidate,['double']])
         assert fixed and fixed['renames']==[{'from':'doubleValue','to':'double_value'}],fixed
@@ -476,6 +476,25 @@ def method_names(path):
         assert h.ev(recover,[candidate.replace('const double=n=>n*2;', "const label='doubleValue';const double=n=>n*2;"),['double']]) is None
         assert h.ev(recover,[candidate.replace("m.method!=='double'&&m.method!=='doubleValue'", "!['double','doubleValue'].includes(m.method)"),['double']]) is None
         assert h.ev(recover,[fixed['code'],['double']]) is None
+        # Numeric protocol version and a mistaken next tool revision are
+        # distinct from unknown future protocol versions.
+        for wrong in (1, 2, '2'):
+            invalid=candidate.replace(json.dumps(both),json.dumps(dict(both,version=wrong)))
+            combined=h.ev(recover,[invalid,['double'],2])
+            assert combined and combined['versionRepair']=={'from':wrong,'to':'1'},combined
+            assert combined['contract']==fixed['contract']
+            assert combined['renames']==fixed['renames']
+        numeric_only=fixed['code'].replace('"version":"1"','"version":1',1)
+        version_only=h.ev(recover,[numeric_only,['double']])
+        assert version_only and version_only['contract']==fixed['contract'] and version_only['renames']==[]
+        unknown=candidate.replace(json.dumps(both),json.dumps(dict(both,version='99')))
+        assert h.ev(recover,[unknown,['double'],2]) is None
+        ambiguous=candidate.replace(json.dumps(both),json.dumps(dict(both,version='2')))
+        assert h.ev(recover,[ambiguous,['double']]) is None
+        pascal=candidate.replace('doubleValue','DoubleValue')
+        initial=h.ev(recover,[pascal,['double']])
+        assert initial and initial['renames']==[{'from':'DoubleValue','to':'double_value'}]
+
         # Actual isolated host calls on the corrected candidate, including
         # an independent holdout input, not a model's assertion of success.
         results=h.ev("""async fixed=>{
