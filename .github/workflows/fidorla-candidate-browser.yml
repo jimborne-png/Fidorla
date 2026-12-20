@@ -1,0 +1,39 @@
+name: Fidorla candidate regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - index.html
+      - sw.js
+      - '.github/validation/**'
+      - '.github/workflows/fidorla-candidate-browser.yml'
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout candidate merge ref (no write credentials)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Static and Node regressions
+        run: |
+          node .github/validation/verify.cjs
+          node .github/validation/stage.cjs --self-test
+          node .github/validation/rehearse.cjs
+          node .github/validation/chat-dispatch.cjs
+          node .github/validation/functional-regression.cjs
+          node .github/validation/web-research.cjs
+      - name: Real Chromium and IndexedDB regression (intercepted models)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/fidorla-venv"
+          source "$RUNNER_TEMP/fidorla-venv/bin/activate"
+          python -m pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium
+          mkdir -p "$RUNNER_TEMP/fidorla-bin"
+          ln -s "$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" "$RUNNER_TEMP/fidorla-bin/chromium"
+          export PATH="$RUNNER_TEMP/fidorla-bin:$PATH"
+          python .github/validation/interactive-tool.py
