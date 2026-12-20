@@ -551,8 +551,7 @@ def anchor_conflicts(path):
         assert second['versions'][1]['code']==expected
         exercise()
         print('Compact diagnoses',cases,'stored/generated overlap, locked edits, SHA guard, two restarts, selective repair and original method OK')
-        # Three faults in a single response. The final marker alone or a
-        # misdirected replacement must not consume any unresolved target.
+        # A repair-only response must not consume the next planned page.
         huge=dict(before='<!--'+'Basis '*2800+'-->',after='<!--Neu-->')
         missing=dict(before='</title >',after=' V3</title>')
         button=dict(before='Verdoppeln</button>',after='Doppelt</button>')
@@ -562,11 +561,15 @@ def anchor_conflicts(path):
         hint=dict(before='<output id="out">',after='<small>Hinweis</small><output id="out">')
         fix=lines(dict(repair='C1',edits=[shorter]),dict(repair='C2',edits=[exact]),
                   dict(repair='C3',edits=[hint]))
-        row,calls=h.submit('Erweitere Werkzeug-ID '+first['id']+' um Titel V3 und Hinweis am Knopf Doppelt.',
-                           lines(huge,missing,button,intermediate),fix,review,approve=[True,True])
-        assert len(calls)==3 and calls[1][0]['edits']==[button],row['t'][:600]
+        row,calls=h.submit('Erweitere Werkzeug-ID '+first['id']+' um einen Titelzusatz und Hinweis am Knopf Doppelt.',
+                           lines(huge,missing,button,intermediate).replace('"done"', '"more"'),fix,approve=[True])
+        assert len(calls)==2 and calls[1][0]['edits']==[button] and tools()==[second],row['t'][:600]
         assert [x['code'] for x in calls[1][0]['repair']]==['anchor_limit','missing','intermediate']
-        for edit in [button,shorter,exact,hint]:
+        assert job()['patch']['conflicts379']['resumePage'] and not job()['patch']['conflicts379']['pending']
+        tail=dict(before='</footer>',after='!</footer>')
+        row,calls=h.submit(resume,lines(tail),review,approve=[True,True])
+        assert len(calls)==2 and 'repair' not in calls[0][0] and calls[0][0]['edits']==[button,shorter,exact,hint]
+        for edit in [button,shorter,exact,hint,tail]:
             expected=expected.replace(edit['before'],edit['after'])
         third,=tools()
         assert third['active']==2 and third['versions'][2]['code']==expected

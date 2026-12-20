@@ -3086,6 +3086,9 @@ async function patchRevision(job,base,signal,errors=[],migration=null){
  async function conflict(e,edit,items,origin,index,target=null){
   if(!e.patchFault)throw e;
   const f=e.patchFault,other=f.other===null?null:items[f.index===items.length?f.other:f.index];
+  // A disconnect before the normal page terminator leaves work outstanding.
+  // A repair-only response cannot certify the rest of that page.
+  if(origin==='generated')state.resumePage=true;
   const ref=target?.ref||'C'+(++state.sequence);
   const record={project:job.project,binding,ref,index,code:f.code,message:e.message,
    block:await reference(edit,origin),model:attempt?.model||null,time:Date.now(),
@@ -3215,6 +3218,7 @@ async function patchRevision(job,base,signal,errors=[],migration=null){
     before:t.before.slice(0,1800),length:t.length,after:t.after,offset:t.block.offset,
     hint:ExperienceTransfer296.anchorHint379(t.code),retry:t.last?ExperienceTransfer296.anchorHint379(t.last):undefined}));
    cursor={pos:0,depth:0,index:0,initial:edits.length,repair:repair.length?repair.map(t=>t.ref):null};
+   if(!cursor.repair&&state.resumePage)state.resumePage=false;
    const section=strategy.block(p,m,tokens);
    attempt={model:p+':'+m,tokens,size:section.maxBlockChars};
    return JSON.stringify({...input,edits,...(repair.length?{repair}:{}),section:{...section,availableBlocks:12-edits.length}});
@@ -3236,16 +3240,18 @@ async function patchRevision(job,base,signal,errors=[],migration=null){
   const problem=await collect(raw,true);
   if(state.pending.length){
    const t=state.pending[0];
-   await revision378.failed('anchor');
+   if(!cursor.repair&&!problem&&cursor.end==='done')state.resumePage=false;
+   attempts.push({...attempt,kind:'anchor'});
+   const stage=await preserveEdits();
    if(posts<2&&edits.length<12)continue;
-   throw Error(t.ref+' '+(t.lastMessage||t.message)+' '+(problem||'')+' '+await preserveEdits());
+   throw Error(t.ref+' '+(t.lastMessage||t.message)+' '+(problem||'')+' '+stage);
   }
   if(cursor.rejected)throw Error('Ungültige Reparaturreferenz. '+await preserveEdits());
   if(problem){
    attempts.push({...attempt,kind:/unvollständig|fehlt|nicht abgeschlossen/u.test(problem)?'incomplete':'invalid'});
    throw Error(problem+' '+await preserveEdits());
   }
-  if(cursor.end==='done')break;
+  if(cursor.end==='done'&&!(cursor.repair&&state.resumePage))break;
   await revision378.failed('page');
   if(posts>=2||edits.length>=12)throw Error('Abschnitt gesichert. Mit „Bauauftrag fortsetzen“ weiterarbeiten.');
  }
@@ -4402,7 +4408,7 @@ async function revisionPlan378(project,toolId,baseSize){
   if(!Array.isArray(repairs)||repairs.length>12)continue;
   let confirmed=true;
   for(const r of repairs){
-   if(!r?.event?.startsWith('anchor379:'+project+':'+a.id+':')||!r.blocks?.length){confirmed=false;break}
+   if(typeof r?.event!=='string'||!r.event.startsWith('anchor379:'+project+':'+a.id+':')||!r.blocks?.length){confirmed=false;break}
    const event=(await Storage.get('memory',r.event))?.value;
    if(!event||event.ref!==r.ref||event.code!==r.code||event.binding?.baseHash!==a.baseHash||
       event.binding.tool!==v.toolId||event.project!==project||await sha256Text(JSON.stringify(event))!==r.eventHash){
