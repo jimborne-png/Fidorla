@@ -387,6 +387,94 @@ def mismatch(path):
     finally:
         h.browser.close()
 
+def stream_resume(path):
+    # Simulate the transport only. Close the browser while read() is pending,
+    # before any finish marker, network error or catch block can save state.
+    h.boot(path,src)
+    try:
+        large=fixture.replace('<body>','<body><!--'+'Inhalt '*2300+'-->')
+        h.submit(holdout,large,review,approve=[True])
+        first,=h.ev("()=>T.Storage.all('tools')")
+        status=dict(before='<body>',after='<body><span title="}">Status</span>')
+        legend=dict(before='<input type="number"',after='<label>Wert</label><input type="number"')
+        message=json.dumps(status)
+        h.ev("""parts=>{
+          const real=window.fetch;
+          window.fetch=async (url,opts)=>{
+            if(!String(url).includes('api.groq.com')||opts?.method!=='POST')return real(url,opts);
+            const stream=new ReadableStream({start(controller){
+              for(const content of parts)controller.enqueue(new TextEncoder().encode('data: '+JSON.stringify({choices:[{delta:{content}}]})+'\\n\\n'));
+            }});
+            return new Response(stream,{headers:{'Content-Type':'text/event-stream'}});
+          }
+        }""",[message[:message.index('\\')+1],message[message.index('\\')+1:],'\n{"before":"partial'])
+        h.loc('#prompt').fill('Erweitere Werkzeug-ID '+first['id']+' um Status und Legende.')
+        h.loc('#send').click()
+        h.page.get_by_role('button',name='Ja',exact=True).last.click()
+        h.wait("(async()=>!!(await T.Storage.get('memory','evidence75:legacy'))?.value.patch?.edits?.length)()")
+        assert h.ev('()=>T.busy')
+        h.browser.close()
+        h.boot(path,src)
+        def job():
+            return h.ev("async()=>(await T.Storage.get('memory','evidence75:legacy')).value")
+        pending=job()
+        assert pending['patch']['edits']==[status]
+        def store(value):
+            h.ev("value=>T.Storage.put('memory',{id:'evidence75:legacy',value})",value)
+        resume='Bauauftrag fortsetzen'
+        store(dict(pending,patch=dict(pending['patch'],hash='0'*64)))
+        row,calls=h.submit(resume,approve=[True])
+        assert not calls and 'Teiländerungen nicht' in str(row),row['t'][:450]
+        store(pending)
+        for edit,reason in [(dict(status,after='conflict'),'Widersprüchliche'),(dict(before='body>',after='x'),'mehrdeutig'),
+                            (dict(before='<body><!--',after='y'),'überlappt')]:
+            row,calls=h.submit(resume,json.dumps(edit)+'\n{"done":true}',approve=[True])
+            assert len(calls)==1 and reason in str(row) and job()['patch']==pending['patch'],row['t'][:450]
+        # An exact replay must not insert the same element twice.
+        page=json.dumps(status)+'\n'+json.dumps(legend)+'\n{"more":true}'
+        end=json.dumps(dict(before='</title>',after=' V2</title>'))+'\n{"done":true}'
+        row,calls=h.submit(resume,page,end,review,approve=[True,True])
+        assert len(calls)==3 and calls[1][0]['edits']==[status,legend] and job()['patchProof']['count']==3,row['t'][:500]
+        saved,=h.ev("()=>T.Storage.all('tools')")
+        assert saved['active']==1 and saved['versions'][1]['code'].count(status['after'])==1
+        exercise()
+        print('Live SSE browser shutdown, restart, tampered hash, conflict, overlap, duplicate and two-page revision OK')
+    finally:
+        h.browser.close()
+
+def open_work(path):
+    h.boot(path,src.replace('const Learning306=','window.ow=OpenWork305;const Learning306='))
+    try:
+        for q in ['Prüfe rein lesend die vorhandenen Testfälle und Sollwerte.',
+                  'Nur lesen. Vergleiche die Werkzeuge mittels A/A/B.',
+                  'Analysiere ausschließlich lesend die Funktionstests. Führe keine Tests aus.',
+                  'Prüfe die Sollwerte ohne Funktionstests.']:
+            flags=h.ev('q=>ow.policy(q)',q)
+            assert flags['noExec'] and not flags['wantsTest'],flags
+        assert h.ev("()=>ow.policy('Führe isolierte Funktionstests durch.').wantsTest")
+        result=h.ev("""async()=>{
+          const q='Prüfe rein lesend die Testfälle der registrierten Werkzeuge anhand des Bestands.';
+          let step=0;
+          const ask=async (_,raw,optsBudget,opts)=>{
+            const data=JSON.parse(raw);
+            const v=step++===0?{strategy:'Bestandsprüfung',...(data.originalSections?{criteria:data.originalSections.map(()=>'Bestand lesen')}:{requirements:[{quote:q,criterion:'Bestand prüfen'}]})}
+             :step===2?{action:'call',toolId:'host:tools',method:'list',input:{},reason:'Werkzeugregister sichten'}
+             :step===5?{action:'call',toolId:'host:quality',method:'list',input:{},reason:'Prüfberichte lesen'}
+             :{action:'finish',answer:'Stand der Nachweise',lesson:null,requirements:data.plan.requirements.map(x=>({id:x.id,status:'supported',evidence:step<6?['invented']:data.observations.filter(o=>o.evidenceId).map(o=>o.evidenceId),note:'Bestand'}))};
+            if(!opts.validate(v))throw Error('Rejected step '+step+' '+JSON.stringify(v));
+            return JSON.stringify(v);
+          };
+          const answer=await ow.run(q,'legacy',new AbortController().signal,{ask,ready:()=>true,model:()=> 'simulation'});
+          const rec=(await T.Storage.all('memory')).find(r=>r.id.startsWith('open-work305:legacy:'))?.value;
+          return {step,answer:answer.slice(0,350),calls:rec?.hostCalls,tests:rec?.testRequests,state:rec?.state,
+            reason:rec?.stopReason,actions:rec?.decisions.map(x=>x.action),gates:rec?.result?.gates,domain:rec?.result?.domainCompletionVerified};
+        }""")
+        assert result['tests']==0 and result['actions']==['call','finish','finish','call','finish'],result
+        assert result['state']=='model-supported-with-host-evidence' and result['domain']==False and result['gates']['requiredTestReadBack'] is None,result
+        print('Read-only OpenWork: two unsupported finishes, additional source, zero executions, no domain claim OK')
+    finally:
+        h.browser.close()
+
 def patch_blocks(path):
     h.boot(path,src)
     try:
@@ -820,7 +908,7 @@ def method_names(path):
 
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (inspect_draft,method_names,migration,mismatch,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result):
+    for test in (inspect_draft,method_names,migration,mismatch,open_work,stream_resume,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
