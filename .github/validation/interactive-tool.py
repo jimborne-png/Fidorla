@@ -452,6 +452,92 @@ def patches(path):
     finally:
         h.browser.close()
 
+def inspect_draft(path):
+    import hashlib
+    page=src.replace('MainMenu80.mount();','window.inspectTest={Quality227,Host220,Chain222,EvidenceJournal327};MainMenu80.mount();')
+    h.boot(path,page)
+    try:
+        # No model replies and no simulated receipts. Create actual records in this browser profile.
+        code=fixture.replace('content="double"', 'content="twice"').replace('<body>','<body><!--'+'Daten '*900+'-->')
+        data=h.ev("""async ([original,code])=>{
+          const {Quality227:q,Host220:host}=inspectTest;
+          const tool={id:crypto.randomUUID(),name:'Rechenbrett',language:'html',active:0,versions:[{code:original}]};
+          await T.Storage.put('tools',tool);
+          const id=await q.draft({name:'Rechenbrett',code,category:'App',request:'Ergänze einen Schalter',target:{id:tool.id,version:1},state:'Vertragsprüfung offen',errors:['Vertrag und deklarierte Methoden stimmen nicht überein']});
+          const row=await T.Storage.get('memory','quality227:draft:legacy:'+id);
+          const cat=host.catalog([]).find(x=>x.id==='host:tools');
+          return {id,row,tool,access:cat.contracts.inspect_draft.effect};
+        }""",[fixture,code])
+        draft=data['id']
+        assert data['access']=='read'
+        query='Untersuche ausschließlich lesend den Werkzeugentwurf. Entwurf-ID: '+draft+'. Warum scheitert repairDraftMethodNames375? Keine Sollwertprüfung ausführen.'
+        row,requests=h.submit(query)
+        answer=row.get('localDisplay',row['t'])
+        assert not requests and 'Lesende Diagnose abgeschlossen' in answer and 'EvidenceID' in answer,answer[:1100]
+        trace=h.ev("async()=>(await T.Storage.get('memory','chain222:last:legacy')).value")
+        assert trace['state']=='Technische Auftragsziele nachgewiesen' and trace['decisions']==0 and len(trace['receipts'])==1,trace['state']
+        receipt,=trace['receipts']
+        event,=row['cognition']['executions']
+        assert event['inspectedDraft']['draftId']==draft and event['evidenceId']==receipt['evidenceId'] and 'inspected' not in event
+        assert receipt['method']=='inspect_draft' and receipt['readOnly'] and trace['progress'][0]['done']
+        assert trace['progress'][0]['requestId']==receipt['id'] and 'source' not in trace['observations'][0]['result']
+        evidence=h.ev("id=>inspectTest.EvidenceJournal327.read('legacy',id)",receipt['evidenceId'])
+        result=evidence['data']['result']
+        assert result['draftId']==draft and result['sourceHash']==hashlib.sha256(code.encode()).hexdigest()
+        assert result['draft']['declaredMethods']==['twice'] and result['draft']['contractMethods']==result['draft']['listenerMethods']==['double']
+        assert result['comparison']['missingActive']==['double'] and result['active']['version']==1
+        assert 'nicht geraten' in result['repairDraftMethodNames375']['reason'] and not result['repairDraftMethodNames375']['candidate']
+        invoke="""async input=>inspectTest.Host220.invoke('host:tools','inspect_draft',input).then(r=>r.result,e=>({error:e.message}))"""
+        command='Host-Aufruf: host:tools inspect_draft '+json.dumps(dict(draftId=draft,offset=result['nextOffset'],limit=4000,sourceHash=result['sourceHash']))
+        row,calls=h.submit(command)
+        assert not calls and 'Lesende Diagnose abgeschlossen' in row.get('localDisplay',row['t']),row['t'][:600]
+        second=h.ev(invoke,dict(draftId=draft,offset=result['nextOffset'],limit=4000,sourceHash=result['sourceHash']))
+        assert second['nextOffset'] is None and result['source']+second['source']==code
+        assert 'geändert' in h.ev(invoke,dict(draftId=draft,sourceHash='f'*64))['error']
+        print('Real draft, SHA-256, full paged source, static discrepancy, negative diagnosis, local journal readback OK')
+        plan="q=>inspectTest.Chain222.plan230(q)"
+        for task,kind in [('Repariere den Werkzeugentwurf mit Entwurf-ID '+draft,'repair'),('Erweitere das Werkzeug '+data['tool']['id'],'development'),('Führe eine tatsächliche Sollwertprüfung für das Werkzeug durch.','validation')]:
+            assert h.ev(plan,task)['kind']==kind,(task,h.ev(plan,task))
+        assert not h.ev("""trace=>inspectTest.Chain222.progress230({...trace.plan,target:crypto.randomUUID()},trace.observations)[0].done""",trace)
+        missing=h.ev(invoke,dict(draftId='d1b8699f-0043-4f2e-8e74-3318a5560aaa'))
+        assert 'error' in missing and 'source' not in missing
+        assert h.ev("""async data=>JSON.stringify(data.row)===JSON.stringify(await T.Storage.get('memory',data.row.id))&&
+          JSON.stringify(data.tool)===JSON.stringify(await T.Storage.get('tools',data.tool.id))""",data)
+        # Generate the negative report through two real isolated runs of a faulty fixture.
+        h.ev("""async tool=>{
+          tool.id=crypto.randomUUID();
+          tool.name='Gegenprobe';
+          tool.versions[0].code=tool.versions[0].code.replace('n*2','n*3');
+          await T.Storage.put('tools',tool);
+          window.badRun=inspectTest.Host220.invoke('host:quality','check_tool',{toolId:tool.id,method:'double',
+            tests:[{input:{n:11},expect:22},{input:{n:13},expect:26}]},new AbortController().signal);
+        }""",data['tool'])
+        h.page.get_by_role('button',name='Bestätigen',exact=True).last.click(timeout=12000)
+        failed=h.ev('async()=>(await window.badRun).result')
+        assert not failed['passed'] and len(failed['checks'])==2 and all(not x['ok'] and x['requestId'] for x in failed['checks']),failed
+        row,calls=h.submit('Analysiere ausschließlich lesend den Prüfbericht '+failed['id']+'. Keine erneute Ausführung.')
+        answer=row.get('localDisplay',row['t'])
+        assert not calls and 'Gespeicherte Prüfung negativ' in answer and 'Lesende Diagnose abgeschlossen' in answer,answer[:500]
+        negative=h.ev("async()=>(await T.Storage.get('memory','chain222:last:legacy')).value")
+        assert [x['method'] for x in negative['receipts']]==['read'] and negative['progress'][0]['done']
+        assert not h.ev("""reports=>inspectTest.Chain222.progress230(inspectTest.Chain222.plan230('Teste das Werkzeug.'),reports)[0].done""",negative['observations'])
+        print('Two failed real checks -> separate read-only diagnosis done without replay; functional goal still open')
+        corrupt=h.ev("""async row=>{
+          row.id='quality227:draft:legacy:'+(row.value.id=crypto.randomUUID());
+          row.value.sourceHash='0'.repeat(64);await T.Storage.put('memory',row);return row.value.id;
+        }""",data['row'])
+        assert 'SHA-256' in h.ev(invoke,dict(draftId=corrupt))['error']
+        h.ev("""async()=>{
+          const r=await T.Storage.get('memory','projects:v1');
+          r.value.projects.push({...structuredClone(r.value.projects[0]),id:'island',tasks:[]});
+          r.value.active='island';await T.Storage.put('memory',r);
+        }""")
+        h.page.reload();h.wait('window.ready')
+        assert h.ev(invoke,dict(draftId=draft))==missing and not h.posts
+        print('Four intents, target binding, unknown/foreign draft, stale/corrupt hash, active version and draft intact, zero model calls OK')
+    finally:
+        h.browser.close()
+
 def method_names(path):
     h.boot(path,src)
     try:
@@ -514,7 +600,7 @@ def method_names(path):
 
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (method_names,mismatch,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result):
+    for test in (inspect_draft,method_names,mismatch,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
