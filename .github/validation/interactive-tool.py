@@ -530,7 +530,15 @@ def migration(path):
         assert len(calls)==1 and 'abgewiesen' in str(row) and tool(job)['active']==0,row['t'][:520]
         kept=h.ev("()=>mig.Evidence75.read()")
         assert kept['patch']['edits']==[first] and kept['draftHash']==job['draftHash']
+        rejection=kept['migrationRejection']
+        rejected=h.ev("async id=>(await T.Storage.get('memory',id)).value",rejection['id'])
+        assert rejected['binding']['baseHash']==job['draftHash']
+        assert hashlib.sha256(rejected['code'].encode()).hexdigest()==rejection['resultHash']
+        assert {'method':'triple_value','field':'tests'} in rejected['report']['contract']['fields']
+        inspected=h.ev("async id=>mig.Quality227.inspectDraft({draftId:id})",job['draftId'])
+        assert inspected['sourceHash']==job['draftHash'] and inspected['rejectedMigration']['id']==rejection['id']
         row,calls=h.submit(q,finish(*renames),review,approve=[True,True,True])
+        assert calls[0][0]['rejectedMigration']['resultHash']==rejection['resultHash']
         assert calls[0][0]['edits']==[first] and calls[0][0]['request']==request and len(calls)==2
         verify(job,'patch')
         print('Length stop -> restart -> changed expected value blocked, partial preserved -> model patch and both real holdouts OK')
@@ -557,6 +565,39 @@ def migration(path):
              standard.verifyWires376(code,plan.contract);return false;
             }catch{return true}}""",[bad,base,original])
         print('Arbitrary rename, wrong listener, missing declaration, altered oracle and schemas rejected')
+        # A dispatch map contains no statically recognized method comparisons.
+        # It is never accepted in strict mode; only real isolated calls can
+        # complete this migration with the exact original contract.
+        dynamic=base.replace("||m.method!=='analyze'&&m.method!=='tripleValue'","").replace(
+            "result:m.method==='analyze'?analyze(m.input.n):3*m.input.n",
+            "result:({analyze,tripleValue:n=>3*n})[m.method](m.input.n)")
+        normalized=dynamic.replace('tripleValue','triple_value')
+        stat=h.ev("""([code,orig,active])=>{
+          const plan=standard.migration376(orig,{active:0,versions:[{code:active}]});
+          let strict=false;try{standard.verifyWires376(code,plan.contract)}catch(e){strict=!!e.migrationDiagnostics}
+          const r=standard.verifyWires376(code,plan.contract,true);
+          return {strict,pending:r.runtimeRequired,failures:r.failures};
+        }""",[normalized,dynamic,original])
+        assert stat==dict(strict=True,pending=True,failures=['listener_unconfirmed']),stat
+        job=seed(dynamic)
+        q='Repariere den gespeicherten Werkzeugentwurf. Entwurf-ID: '+job['draftId']+'. Keine Änderung fachlicher Sollwerte.'
+        renames_dynamic=[('content="analyze,tripleValue"','content="analyze,triple_value"'),
+                         ('"tripleValue":','"triple_value":'),
+                         ('tripleValue:n=>3*n','triple_value:n=>3*n')]
+        wrong_dynamic=renames_dynamic[:-1]+[('tripleValue:n=>3*n','triple_value:n=>4*n')]
+        row,calls=h.submit(q,finish(*wrong_dynamic),approve=[True,True,True])
+        assert tool(job)['active']==0 and 'Isolierte Prüfung' in str(row),row['t'][:600]
+        kept=h.ev("()=>mig.Evidence75.read()")
+        rejected=h.ev("async id=>(await T.Storage.get('memory',id)).value",kept['migrationRejection']['id'])
+        assert 'runtime' in rejected['report']['failures']
+        assert any(not x['ok'] and x['id'] for x in rejected['report']['runtime']['tests'])
+        assert kept['draftHash']==job['draftHash']
+        row,calls=h.submit(q,finish(*renames_dynamic),review,approve=[True,True,True,True])
+        verify(job,'patch')
+        proof=h.ev("async id=>(await T.Storage.get('memory','standard223:proof:'+id)).value",job['id'])
+        assert proof['methodNameRepair']['listenerVerification']['kind']=='isolated'
+        assert proof['methodNameRepair']['listenerVerification']['preflight']['state']=='Vertrag und Sollwerttests bestanden'
+        print('Dynamic dispatch: strict static refusal, actual negative isolated test, persisted rejection, corrected migration + holdouts')
     finally:
         h.browser.close()
 
