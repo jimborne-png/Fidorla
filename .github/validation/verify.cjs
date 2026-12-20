@@ -188,7 +188,7 @@ if(require.main===module){
 const fs=require('node:fs'),crypto=require('node:crypto'),vm=require('node:vm'),cp=require('node:child_process');
 const hash=s=>crypto.createHash('sha256').update(s,'utf8').digest('hex');
 const git=(...args)=>cp.execFileSync('git',args,{encoding:'utf8',maxBuffer:5*1024*1024}).trim();
-const report={schema:'fidorla-validation-1',validator:'2.3.378',runId:process.env.GITHUB_RUN_ID||null,runAttempt:process.env.GITHUB_RUN_ATTEMPT||null,commit:null,event:process.env.GITHUB_EVENT_NAME||'local',state:'failed',checks:[],scope:'Static validation; no candidate execution or deployment.'};
+const report={schema:'fidorla-validation-1',validator:'2.3.379',runId:process.env.GITHUB_RUN_ID||null,runAttempt:process.env.GITHUB_RUN_ATTEMPT||null,commit:null,event:process.env.GITHUB_EVENT_NAME||'local',state:'failed',checks:[],scope:'Static validation; no candidate execution or deployment.'};
 try{
  const original=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');
  const sha=git('rev-parse','HEAD');report.commit=sha;
