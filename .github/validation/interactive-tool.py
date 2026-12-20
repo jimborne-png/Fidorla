@@ -39,6 +39,8 @@ def dispatch(path):
     h.boot(path,src.replace(marker,marker+"return 'FORGE '+mode;"))
     try:
         cases=[calc,case,holdout,
+          'Bau mir eine interaktive Anwendung zur Bildbearbeitung.',
+          'Ich möchte, dass du eine interaktive Anwendung mit Reglern entwickelst.',
           'Nutze deine Werkzeugentwicklung und baue mir ein interaktives Werkzeug mit Tasten.',
           'Auftrag: Erstelle einen interaktiven Rechner für Bildgrößen.',
           'Erstelle eine eigenständige App mit Song und Startknopf.',
@@ -50,6 +52,12 @@ def dispatch(path):
             row,posts=h.submit(t)
             assert 'FORGE interactive' in row['t'] and not posts,(t,row['t'])
         excluded=['Erstelle einen Song über eine interaktive App.',
+          'Erstelle ein HTML-Codebeispiel einer App im Chat.',
+          'Erstelle nur den HTML-Code für ein interaktives Werkzeug.',
+          'Öffne das vorhandene Werkzeug.',
+          'Repariere den bestehenden interaktiven Rechner.',
+          'Optimiere meine interaktive Anwendung.',
+          'Prüfe die letzte Systemdiagnose und die bisherige Reparatur.',
           'Entwickle das Musikstudio weiter.','GitHub-Patch: Ergänze ein HTML-Werkzeug.',
           'Erstelle nur einen Plan für eine interaktive App.',
           'Analysiere die vorhandenen Werkzeuge.',
@@ -115,6 +123,9 @@ def wrong_result(path):
         assert 'value-mismatch' in requests[0][0]['diagnostic']
         assert '2/2' in row['t'],row
         exercise()
+        record=h.ev("async()=>(await T.Storage.get('memory','evidence75:legacy')).value")
+        assert record['failure']['passed']==0 and record['retest']['passed']==2
+        assert record['retest']['sourceHash']==record['hash'] and record['repairBase']==record['failure']['sourceHash']
         print('Mismatch -> approved repair of exact failed code -> retest with frozen expectations OK')
     finally:
         h.browser.close()
@@ -194,10 +205,13 @@ def sections(path):
               const {data:d}=await X.EvidenceJournal327.lastRead('legacy',id);
               return d.offset===i&&d.sha256===ix.hash&&msg.endsWith(ix.js.slice(x.start+i,x.start+Math.min(i+3000,x.chars)));
             }""",[ref,i,msg])
+            assert any(x.get('evidenceId') in msg for x in row['cognition']['executions'] if x.get('evidenceId'))
             if i==6000:
                 assert h.ev("calls.map(x=>x.offset)")==[6000,6000]
                 assert set(row['cognition']['applied'])>={'change-on-stall','verify-expectations','evidence-first'}
         print('0, 3000, restart, 6000 (one fault and one retry), 9000: original bytes, journal, zero POSTs')
+        stale,posts=h.submit('source_read Forge.build@1 offset 6000')
+        assert not posts and 'nicht bestätigt' in str(stale)
         h.ev('window.wrong=2')
         row,_=h.submit('source_read '+ref+' offset 3000')
         assert 'nicht bestätigt' in str(row) and h.ev("calls.length")==5
@@ -240,6 +254,8 @@ def resume(path):
         assert len(req)==1 and len(req[0][0]['conversation'])==2 and 'Gesamtzeitlimit' in str(row),row
         before=h.ev("async()=>(await T.Storage.get('memory','evidence75:legacy')).value")
         assert before['phase']=='incomplete' and before['draftId']
+        command=h.ev("async()=>(await T.Storage.get('memory','release:checkpoint')).value.text")
+        assert command.startswith('Auftrag wiederaufnehmen: ')
         assert not h.ev("()=>T.Storage.all('tools')")
         print('Deadline: original request, linked candidate and hash persisted')
     finally:
@@ -250,11 +266,16 @@ def resume(path):
         row,_=h.submit('Offene Aufträge')
         inv=row['t']
         key=next(line.split(' · ')[0] for line in inv.splitlines() if ' · Bau · ' in line)
+        assert command=='Auftrag wiederaufnehmen: '+key
         row,req=h.submit('Auftrag wiederaufnehmen: '+key,review,approve=[True,True])
         assert len(req)==1 and req[0][0]['code']==fixture and '2/2' in row['t'],row
         tool,=h.ev("()=>T.Storage.all('tools')")
         assert tool['versions'][0]['draft227']==before['draftId']
         assert before['id'] in row['t']
+        # The synthetic rule without a supporting episode is invalidated on refresh.
+        assert 'preserve-and-measure' not in row['cognition']['applied']
+        assert any(before['draftId'] in line for line in row['cognition']['local'])
+        assert h.ev("async()=>(await T.Storage.get('memory','evidence75:legacy')).value.phase")== 'done'
         exercise()
         print('After restart and topic switch: 1 review, no regeneration, 2/2, same draft ID, UI OK')
     finally:
