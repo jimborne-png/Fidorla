@@ -2629,15 +2629,44 @@ async function protectMigration(updated,plan,via){
  ensure(p,signal);
  if(!equal(v,stored)||!equal(current?.patch,job.patch)||current?.draftId!==id||current.draftHash!==v.sourceHash||current.id!==job.id||
     !equal(current.target,job.target)||current.request!==v.request)throw Error('Entwurfsbasis während der Reparatur geändert.');
- Standard223.verifyWires376(updated,plan.contract);
+ const wire=Standard223.verifyWires376(updated,plan.contract,via!=='local');
+ let runtime=null;
+ if(wire.runtimeRequired){
+  const issues=Development74.staticIssues(updated,v.request);
+  if(issues.length)throw Error('Isolierte Migrationsprüfung: '+issues.join('; '));
+  const probe={...old,active:old.versions.length,versions:[...old.versions,{code:updated,quality:{}}]};
+  const q=await Standard223.qualify(probe,signal,old,v.request);
+  ensure(p,signal);
+  const required=Object.entries(plan.contract.methods).every(([name,spec])=>
+   q.tests.filter(x=>x.method===name&&x.ok===true&&typeof x.id==='string'&&x.id).length>=spec.tests.length);
+  runtime={state:q.state,reason:q.reason||null,tests:q.tests.map(x=>({method:x.method,ok:x.ok,id:x.id||null,...(x.detail?{detail:x.detail}:{})})),scope:'Isolierte Vertragsfälle, keine unabhängigen fachlichen Gegenproben.'};
+  if(q.state!=='Vertrag und Sollwerttests bestanden'||!required){
+   if(q.reason==='Prüfung nicht freigegeben')throw Error('Isolierte Migrationsprüfung nicht freigegeben.');
+   const binding={id:job.id,tool:old.id,version:old.active+1,sourceHash:job.target.sourceHash,draft:id,baseHash:v.sourceHash};
+   await Forge.recordMigrationRejection377(job,binding,updated,{...wire,failures:[...wire.failures,'runtime'],runtime},signal);
+   throw Error('Methodenmigration abgewiesen. Isolierte Prüfung: '+(q.reason||'Nicht alle Methoden bestätigt'));
+  }
+  const latest=await Evidence75.read(),original=(await Storage.get('memory',prefix('draft',p)+id))?.value;
+  ensure(p,signal);
+  if(!equal(v,original)||latest?.id!==job.id||latest.draftHash!==v.sourceHash||!equal(latest.target,job.target)||
+     !equal(latest.patch,job.patch)||latest.request!==v.request)throw Error('Entwurfsbasis während der isolierten Prüfung geändert.');
+ }
  const proof={draftId:id,baseHash:priorRepair?.baseHash||v.sourceHash,resultHash,
   renames:priorRepair?.renames||plan.renames,contractVersionRepair:priorRepair?.contractVersionRepair||plan.versionRepair,
-  via,toolId:old.id,activeVersion:old.active+1,activeHash:job.target.sourceHash};
+  via,toolId:old.id,activeVersion:old.active+1,activeHash:job.target.sourceHash,
+  ...(runtime?{listenerVerification:{kind:'isolated',sourceHash:resultHash,preflight:runtime}}:{})};
  if(via!=='resume')Object.assign(job,await Evidence75.updateBuild(job,{repairBase:v.sourceHash,methodNameRepair:proof}));
  gate=async candidate=>{
   const c=candidate.versions[candidate.active].code;
   if(await hash(c)!==resultHash)throw Error('Geprüfter Migrationsstand verändert.');
-  Standard223.verifyWires376(c,plan.contract);
+  const finalWire=Standard223.verifyWires376(c,plan.contract,!!runtime);
+  if(finalWire.runtimeRequired){
+   const q=candidate.versions[candidate.active].standard223;
+   if(!runtime||q?.state!=='Vertrag und Sollwerttests bestanden'||
+      !Object.entries(plan.contract.methods).every(([name,spec])=>
+       q.tests.filter(x=>x.method===name&&x.ok===true&&typeof x.id==='string'&&x.id).length>=spec.tests.length))
+    throw Error('Isolierter Listener-Nachweis für die endgültige Version fehlt.');
+  }
  };
  gate.requiredContract247=plan.contract;
 }
@@ -2908,6 +2937,25 @@ const source=t=>Tools.code(t);const filename=t=>t.language==='java'?((source(t).
 function show(t){MainMenu80.record(t.id);$('drawer').close();UI.creativeSelectTool(t);active=t.id;Tools.select(t.id);if(live){live.remove();live=null}const p=el('article','',$('messages'));p.className='forge';el('h3',t.name,p);el('small','Version '+(t.active+1)+' · '+(t.category||'Werkzeuge & Apps'),p);const quality=t.versions?.[t.active]?.quality;if(quality){if(quality.revisionProof)el('small',' · Gespeicherter Sollwert-Prüfnachweis '+quality.revisionProof+' (keine vollständige UI-Prüfung)',p);else el('small',' · Starttest & KI-Prüfung bestanden · '+quality.rounds+' Reparaturen'+(quality.storageCycle?' · echter Speicherzyklus bestätigt':' · fachlicher Funktionstest nicht vollständig'),p);if(quality.host)el('p','Hostprüfung: '+quality.host.checks.map(x=>x.label+' OK').join(' · '),p);if(quality.warnings?.length){const d=el('details','',p);el('summary','Optionale Verbesserungshinweise ('+quality.warnings.length+')',d);for(const w of quality.warnings)el('p',w,d)}}const audit=t.versions?.[t.active]?.toolAudit;if(audit){const d=el('details','',p);el('summary','Automatischer Werkzeug-Audit · '+(audit.state||'Status unbekannt'),d);el('p','Quellhash: '+(audit.sourceHash||'nicht verfügbar')+' · Funktionen: '+(audit.functions?.length??'–')+' · Bedienelemente: '+(audit.controls??'–')+' · invoke/1-Methoden: '+(audit.methods?.length??'–')+' · Skripte: '+(audit.scriptCount??'–'),d);if(audit.contractState)el('p','Vertrag: '+audit.contractState+' · Sollwerte: '+(audit.tests?.passed??0)+' bestanden / '+(audit.tests?.failed??0)+' fehlgeschlagen / '+(audit.tests?.total??0)+' gesamt',d);if(audit.delta)el('p','Versionsvergleich · Funktionen hinzugefügt: '+audit.delta.addedFunctions.length+' · entfernt: '+audit.delta.removedFunctions.length+' · Methoden hinzugefügt: '+audit.delta.addedMethods.length+' · entfernt: '+audit.delta.removedMethods.length+' · Bedienelemente Δ '+audit.delta.controlCount,d);for(const note of audit.recommendations||[])el('p','Verbesserungshinweis: '+note,d);if(audit.testWindow)el('p',audit.testWindow,d);if(audit.reason)el('p','Prüfhinweis: '+audit.reason,d)}const r=el('div','',p);r.className='row';if(Core210.methods(t).length&&Standard223.eligible(t)){btn(r,'Gemeinsame Methoden',()=>Standard223.panel(t.id));}if(t.language!=='java')btn(r,'Vertrag prüfen',()=>Standard223.panel('host:tools','qualify',{toolId:t.id}));el('small',' · Werkzeugstandard: '+Standard223.summary(t).status+' · '+Standard223.summary(t).quality,p);btn(r,'✏️ '+t.name+' weiterbearbeiten · V'+(t.active+1),()=>{UI.editTarget(t);$('prompt').value='';$('prompt').placeholder='Was möchtest du an diesem Werkzeug ändern?';$('prompt').focus()});btn(r,'Download',()=>download(source(t),filename(t),t.language==='java'?'text/plain':'text/html'));btn(r,'Code kopieren',()=>navigator.clipboard.writeText(source(t)));btn(r,'Werkzeugdaten übertragen',async()=>{const rows=(await Storage.all('tools')).filter(x=>x.id!==t.id);const d=document.createElement('dialog');const title=el('h3','Werkzeugdaten übertragen',d);const sel=el('select','',d);for(const x of rows){const o=el('option',x.name,sel);o.value=x.id}const key=el('input','',d);key.placeholder='Quellschlüssel';const dest=el('input','',d);dest.placeholder='Zielschlüssel';btn(d,'Übertragen',async()=>{const valid=k=>k&&k.length<=128&&!['__proto__','constructor','prototype'].includes(k);if(!rows.some(x=>x.id===sel.value)||!valid(key.value)||!valid(dest.value))throw Error('Ziel und gültige Schlüssel auswählen.');const from=(await Storage.get('memory','toolkv:'+t.id))?.value||{};if(!Object.hasOwn(from,key.value)||typeof from[key.value]!=='string')throw Error('Keine Textdaten unter diesem Schlüssel.');if(!await Modal.confirm('Ausgewählte Textdaten an das Zielwerkzeug übertragen?'))return;const id='toolkv:'+sel.value;const data=Object.assign(Object.create(null),(await Storage.get('memory',id))?.value||{});data[dest.value]=Vault.redact(from[key.value]);if(enc.encode(JSON.stringify(data)).length>204800)throw Error('Speicherlimit erreicht');await Storage.put('memory',{id,value:data});d.close();notice('Werkzeugdaten übertragen. Zielwerkzeug bei Bedarf neu laden.')});btn(d,'Schließen',()=>d.close());d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);d.showModal()});if(t.active>0)btn(r,'Vorige Version',async()=>{const n={...t,active:t.active-1};await Storage.put('tools',n);show(n)});if(t.language==='java'){const pre=el('pre','',p);const code=el('code','',pre);for(const token of source(t).split(/(\b(?:public|private|class|static|void|int|double|String|return|new|if|else|for|while|import|boolean)\b)/)){const span=el('span',token,code);if(/^(public|private|class|static|void|int|double|String|return|new|if|else|for|while|import|boolean)$/.test(token))span.style.color='#e6b2ff'}btn(r,'HTML-Version anfordern',()=>{$('prompt').value='Erstelle eine HTML-Version dieses Werkzeugs';$('prompt').focus()})}else{live=Tools.frame(source(t),t.id);btn(r,'Starten / neu laden',()=>show(t));btn(r,'Stoppen',()=>{if(live&&p.contains(live)){live.remove();live=null}})}if(t.versions?.[t.active]?.manifest){const d=el('details','',p);el('summary','Komponenten-Manifest',d);const m=t.versions[t.active].manifest;el('p',m.features.join(' · ')||'Keine Standardmerkmale erkannt',d);el('pre',m.functions.join('\n')+'\nSHA-256: '+m.hash,d);el('small','Erkannte Signaturen; keine Garantie für Funktionskompatibilität.',d);}if(t.versions?.[t.active]?.roadmap){const d=el('details','',p);el('summary','Entwicklungs-Roadmap',d);const r=t.versions[t.active].roadmap;el('p','Ziel: '+r.goal,d);el('p','V1: '+r.v1+'\nV2: '+r.v2+'\nV3: '+r.v3,d);el('p','Aktueller Auftrag: '+r.current,d);}windowBar(p,t.name+' · V'+(t.active+1));if(t.language!=='java'&&live)p.querySelector('.toolWindowBody').append(live);$('messages').scrollTop=$('messages').scrollHeight;Storage.put('memory',{id:'forge:active',value:t.id}).catch(()=>{});}
 // Anchor offsets are computed locally against one immutable source, never against
 // intermediate replacements. A truncated stream cannot activate a partial patch.
+async function recordMigrationRejection377(job,binding,code,report,signal){
+ assertProjectActive265(signal,job.project);
+ const current=await Evidence75.read();
+ if(current?.id!==job.id||current.draftId!==binding.draft||current.draftHash!==binding.baseHash||
+    current.target?.id!==binding.tool||current.target?.sourceHash!==binding.sourceHash||
+    current.target?.version+1!==binding.version||!isNonSensitiveWorkText(code)||
+    !isNonSensitiveWorkText(JSON.stringify(report)))throw Error('Migrationsbefund nicht sicher an Entwurf gebunden.');
+ const resultHash=await sha256Text(code),reportHash=await sha256Text(JSON.stringify(report));
+ const id='migration377:rejected:'+job.project+':'+job.id+':'+binding.baseHash+':'+resultHash;
+ const record={project:job.project,binding,resultHash,reportHash,report,code};
+ const existing=(await Storage.get('memory',id))?.value;
+ if(existing&&!Standard223.equal(existing,record))throw Error('Abweichender gespeicherter Migrationsbefund.');
+ if(!existing)await Storage.put('memory',{id,value:record});
+ assertProjectActive265(signal,job.project);
+ if(!Standard223.equal((await Storage.get('memory',id))?.value,record))throw Error('Migrationsbefund nicht zurückgelesen.');
+ await Evidence75.updateBuild(job,{migrationRejection:{id,baseHash:binding.baseHash,resultHash,reportHash},phase:'awaiting_verification',stage:'Migrationskandidat abgewiesen; Befund gespeichert'});
+ await CognitiveEngine.principle(signal,'change-on-stall','Migrationsbefund gespeichert; keine bestätigte Reparatur oder Lernerfolg.');
+ return {id,resultHash,reportHash};
+}
 async function patchRevision(job,base,signal,errors=[],migration=null){
  const current=await Evidence75.read(),target=job.target,baseHash=await sha256Text(base);
  assertProjectActive265(signal,job.project);
@@ -2987,18 +3035,9 @@ async function patchRevision(job,base,signal,errors=[],migration=null){
  if(migration){
   const resultHash=await sha256Text(code);
   if(rejectedMigration?.resultHash===resultHash)throw Error('Identischer abgewiesener Migrationskandidat; konkrete Befunde bereits gespeichert. Andere Reparaturstrategie erforderlich.');
-  try{Standard223.verifyWires376(code,migration.contract)}catch(e){
+  try{Standard223.verifyWires376(code,migration.contract,true)}catch(e){
    if(!e.migrationDiagnostics)throw e;
-   assertProjectActive265(signal,job.project);
-   const report=e.migrationDiagnostics,reportHash=await sha256Text(JSON.stringify(report));
-   const id='migration377:rejected:'+job.project+':'+job.id+':'+baseHash+':'+resultHash;
-   const record={project:job.project,binding,resultHash,reportHash,report,code};
-   const existing=(await Storage.get('memory',id))?.value;
-   if(existing&&!Standard223.equal(existing,record))throw Error('Abweichender gespeicherter Migrationsbefund.');
-   if(!existing)await Storage.put('memory',{id,value:record});
-   assertProjectActive265(signal,job.project);
-   if(!Standard223.equal((await Storage.get('memory',id))?.value,record))throw Error('Migrationsbefund nicht zurückgelesen.');
-   await Evidence75.updateBuild(job,{migrationRejection:{id,baseHash,resultHash,reportHash},phase:'awaiting_verification',stage:'Migrationskandidat abgewiesen; Befund gespeichert'});
+   await recordMigrationRejection377(job,binding,code,e.migrationDiagnostics,signal);
    throw e;
   }
  }
@@ -3125,7 +3164,7 @@ return await Evidence75.report()}catch(e){
  }
  await Development74.event('Bau fehlgeschlagen',t,Vault.redact(e.message||e.name)).catch(()=>{});throw e}}
 async function chronicle(){const p=$('chronicle');p.replaceChildren();btn(p,'📁 Alle Werke & Verknüpfungen',()=>WorkLibrary79.open());const select=el('select','',p);for(const c of categories)el('option',c,select);const list=el('div','',p);const rows=await Storage.all('tools'),assets=await FidorlaAssetBus.list();const render=()=>{list.replaceChildren();const all=[...rows.map(t=>({t,time:t.versions?.[t.active]?.time||0,category:t.category||'Werkzeuge & Apps'})),...assets.map(a=>({a,time:a.time||0,category:({image:'Bilder',song:'Musik',audio:'Musik',model:'Spiele & 3D',video:'Videos & Texte',document:'Videos & Texte'})[a.kind]}))].sort((a,b)=>b.time-a.time);for(const x of all){if(select.value!=='Alle'&&select.value!==x.category)continue;const r=el('article','',list);el('b',x.t?.name||x.a.name,r);el('p',x.time?new Date(x.time).toLocaleString('de-DE'):'Älterer Eintrag',r);if(x.t){btn(r,'In Chat laden',()=>show(x.t));btn(r,'Download',()=>download(source(x.t),filename(x.t),x.t.language==='java'?'text/plain':'text/html'))}else{btn(r,'In Chat laden',()=>{ $('drawer').close();const p=el('article','',$('messages'));p.className='forge';el('h3',x.a.name,p);const blob=x.a.data?.blob;if(blob instanceof Blob){const tag=x.a.kind==='image'?'img':x.a.kind==='audio'?'audio':x.a.kind==='video'?'video':null;if(tag){const e=el(tag,'',p);e.controls=true;e.src=URL.createObjectURL(blob)}btn(p,'Download',()=>download(blob,x.a.name,blob.type))}else{const detail=el('details','',p);el('summary','Technische Daten',detail);el('pre',JSON.stringify(x.a.data,null,2).slice(0,20000),detail);btn(detail,'JSON herunterladen',()=>download(JSON.stringify(x.a.data),x.a.name+'.json','application/json'))}const edit=btn(p,'Weiterbearbeiten',()=>{UI.creativeSelectAsset(x.a);$('prompt').placeholder='Was möchtest du an diesem Werk ändern?';$('prompt').focus()});windowBar(p,x.a.name)})}}};select.onchange=render;render()}
-async function restore(){for(const t of await Storage.all('tools')){if(typeof t.name==='string'&&t.name.length>40&&/^(?:erstelle|baue|entwickle|programmiere)\b/iu.test(t.name)&&/\bnamens\b/iu.test(t.name)){const n={...t,name:Growth77.name(t.name,source(t),t.category)};await Storage.put('tools',n);}}const id=(await Storage.get('memory','forge:active'))?.value;if(id){const t=await Storage.get('tools',id);if(t){active=id;Tools.select(id)}}}return {matches,build,save,patchRevision,show,chronicle,restore};})();
+async function restore(){for(const t of await Storage.all('tools')){if(typeof t.name==='string'&&t.name.length>40&&/^(?:erstelle|baue|entwickle|programmiere)\b/iu.test(t.name)&&/\bnamens\b/iu.test(t.name)){const n={...t,name:Growth77.name(t.name,source(t),t.category)};await Storage.put('tools',n);}}const id=(await Storage.get('memory','forge:active'))?.value;if(id){const t=await Storage.get('tools',id);if(t){active=id;Tools.select(id)}}}return {matches,build,save,patchRevision,recordMigrationRejection377,show,chronicle,restore};})();
 const SkillBrain=(()=>{
 let rows=[],enabled=true;const norm=t=>t.normalize('NFKC').toLowerCase().trim().replace(/\s+/g,' ').replace(/[?!.,]+$/,'');const words=t=>norm(t).match(/[\p{L}\p{N}]+/gu)||[];
 const safe=t=>typeof t==='string'&&t.length<=1200&&!/passwort|schlüssel|token|api.key|adresse|telefon|e.mail|\b(?:mein|meine|meinen|mir|mich|heute|morgen|aktuell|jetzt|dieses|diese|vorher|weiter|noch|ändere|verbessere)\b|@|https?:|\d{5,}/i.test(t)&&Vault.redact(t)===t;
@@ -10533,8 +10572,14 @@ function migrationDiagnostics377(code,expected){
  if(!contract.exact)failures.push('contract');
  return {ok:failures.length===0,failures,declaration,listener,contract,syntax:info.syntax,diagnostics:info.diagnostics};
 }
-function verifyWires376(code,expected){
+function verifyWires376(code,expected,allowRuntime=false){
  const report=migrationDiagnostics377(code,expected);
+ if(report.ok)return report;
+ // Only an unconfirmed static dispatch may proceed to the mandatory isolated
+ // tests. An observed extra literal, parser error or contract mismatch is hard.
+ if(allowRuntime&&report.listener.count>0&&!report.listener.outsideContract.length&&
+    report.failures.length===1&&report.failures[0]==='listener_unconfirmed')
+  return {...report,runtimeRequired:true};
  if(!report.ok){
   const e=Error('Methodenmigration abgewiesen. '+report.failures.join(', ')+' · Deklaration, Listener, Vertrag, Schemas und Sollwerte müssen vollständig übereinstimmen.');
   e.migrationDiagnostics=report;
