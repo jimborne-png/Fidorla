@@ -281,9 +281,93 @@ def resume(path):
     finally:
         h.browser.close()
 
+def revise(path):
+    page=src.replace('return {editTarget,creativeSelectTool','window.planner=Chain222;return {editTarget,creativeSelectTool')
+    h.boot(path,page)
+    try:
+        # Keep the original operation and add an independent calculation with a UI.
+        rhythm=dict(version='1',methods=dict(contract['methods']))
+        rhythm['methods']['duration']=dict(description='Dauer in Sekunden bei konstantem Tempo',
+            input=dict(type='object',properties=dict(beats=dict(type='integer'),bpm=dict(type='integer')),
+                       required=['beats','bpm'],additionalProperties=False),
+            output=dict(type='number'),tests=[dict(input=dict(beats=4,bpm=120),expected=2)])
+        updated=(fixture.replace(json.dumps(contract),json.dumps(rhythm))
+          .replace('content="double"', 'content="double,duration"')
+          .replace('<body>', '<body><button id="tempo">Dauer bei 90 BPM</button>')
+          .replace('const double=',"""const duration=(beats,bpm)=>beats*60/bpm;
+document.getElementById('tempo').onclick=()=>document.getElementById('out').textContent=duration(Number(document.getElementById('num').value),90);
+const double=""")
+          .replace("m.method!=='double'", "!['double','duration'].includes(m.method)")
+          .replace('result:double(m.input.n)',"result:m.method==='duration'?duration(m.input.beats,m.input.bpm):double(m.input.n)"))
+        def read():
+            tool,=h.ev("()=>T.Storage.all('tools')")
+            return tool
+        def display(row):
+            return row.get('localDisplay',row['t'])
+        h.submit(holdout,fixture,review,approve=[True])
+        first=read()
+        key=first['id']
+        button=h.page.get_by_role('button',name='✏️ Farbklang weiterbearbeiten · V1',exact=True).last
+        button.click()
+        change='Erstelle einen Song-Modus. Bei 90 BPM soll die Dauer der eingegebenen Anzahl Schläge in Sekunden angezeigt werden. Ergänze einen Knopf und die Methode duration.'
+        probe='Kannst du dein Werkzeug „Farbklang“ weiterentwickeln? Prüfe die tatsächliche Funktion anhand eines Werkzeugnachweises. Werkzeug-ID '+key
+        assert h.ev('q=>planner.plan230(q).kind',probe)=='development'
+        unrelated=json.dumps(dict(allowed=True,issues=[],warnings=[],testCoverage='unrelated'))
+        row,requests=h.submit(change,fixture,unrelated,updated,review,approve=[True,True])
+        assert 'Fachfremde Vertragstests' in str(requests[2][0]['errors'])
+        assert requests[3][0]['code']==updated
+        assert len(requests)==4 and requests[0][0]['previous']==fixture and requests[0][0]['editTarget']['id']==key
+        second=read()
+        assert second['id']==key and second['active']==1 and second['versions'][0]==first['versions'][0]
+        assert '3/3' in display(row) and 'inspect_source' in str(row['cognition']),row
+        exercise()
+        f=h.page.frame_locator('.toolWindowBody iframe').last
+        f.locator('#num').fill('9')
+        f.locator('#tempo').click()
+        expect(f.locator('#out')).to_have_text('6')
+        print('Actual edit button -> musical requirement -> same ID V2, old function and new 9 beats at 90 BPM OK')
+        button.click()
+        stale,calls=h.submit('Ergänze einen Regler für das Bild.')
+        assert 'nicht mehr aktiv' in display(stale) and not calls and read()==second,stale
+        row,calls=h.submit('Kannst du bitte das Werkzeug Farbklang öffnen?',approve=[True])
+        assert 'Oberfläche geöffnet' in display(row) and not calls,row
+        exercise()
+        print('Stale button rejected, natural open via real host OK')
+        row,calls=h.submit('Untersuche den Quellcode des Werkzeugs mit der ID '+key)
+        assert not calls and 'inspect_source' in str(row['cognition']) and 'inspected' in str(row),row
+        row,calls=h.submit('Entwickle es weiter. Der Bildbereich soll eine Farbwahl erhalten.',approve=[False])
+        assert not calls and 'nicht freigegeben' in display(row) and read()==second,row
+        row,calls=h.submit('Entwickle es weiter. Der Bildbereich soll eine Farbwahl erhalten.',updated.replace('<body>','<body><input type="color" id="ink">'),review,approve=[True,True])
+        assert len(calls)==2 and calls[0][0]['previous']==updated and 'Nur bisherige Prüffälle' in display(row),row
+        third=read()
+        assert third['id']==key and third['active']==2 and third['versions'][:2]==second['versions']
+        print('Inspection -> refusal -> explicit follow-up V3, unchanged tests classified as regression only')
+        prior=third['versions'][2]['code']
+        request='Kannst du das Werkzeug mit der ID '+key+' weiterentwickeln? Ergänze für das Spiel eine Anzeige der Punkte.'
+        bad=prior.replace('n*2','n*3').replace('expected": 14','expected": 21').replace('expected": -4','expected": -6')
+        row,calls=h.submit(request,bad,review,approve=[True,True])
+        assert len(calls)==2 and 'Vorversion bleibt aktiv' in display(row) and read()==third,row
+        print('Old expectations independently replayed despite modified declarations, regression blocked')
+        h.browser.close()
+        h.boot(path,src)
+        row,calls=h.submit('Öffne bitte das Werkzeug mit der ID '+key,approve=[True])
+        assert not calls and key in display(row)
+        h.page.get_by_role('button',name='Vollbild oder zurück').last.click()
+        exercise()
+        assert read()==third
+        h.page.get_by_role('button',name='Vollbild oder zurück').last.click()
+        print('Restart -> reopen exact ID without any external request OK')
+        good=prior.replace('<body>','<body><output id="points">0</output>')
+        row,calls=h.submit('Könntest du dein Werkzeug „Farbklang“ weiterentwickeln? Füge eine Punkteanzeige für das Spiel hinzu.',good,review,approve=[True,True])
+        assert len(calls)==2 and calls[0][0]['previous']==prior and read()['active']==3
+        expect(h.page.frame_locator('.toolWindowBody iframe').last.locator('#points')).to_have_text('0')
+        print('Named spoken-style request -> V4 with game display, no inventory answer')
+    finally:
+        h.browser.close()
+
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (sections,resume,intent,limits,dispatch,build,decline,wrong_result):
+    for test in (revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
