@@ -149,6 +149,13 @@ function selfTest(parse,hash){
  function pack(edits=[edit],overrides={}){let end=0,out='';for(const e of edits){out+=base.slice(end,e.offset)+e.after;end=e.offset+e.before.length;}out+=base.slice(end);const p={format:FORMAT,repository:REPOSITORY,branch:'main',path:'index.html',baseCommit:identity.commit,baseTree:identity.tree,baseBlob:identity.blob,baseSha256:identity.sha256,candidateSha256:hash(out),offsetUnit:'UTF-16',edits,validation:'static-only',...overrides};return {...p,packageSha256:hash(JSON.stringify(p))};}
  const checks=[];function check(name,fn){let ok=false;try{ok=!!fn()}catch{}checks.push({name,ok});}
  function rejected(p,declared){try{validatePatch(base,p,identity,parse,hash,declared);return false;}catch{return true;}}
+ const pr={GITHUB_EVENT_NAME:'pull_request',GITHUB_BASE_REF:'main',GITHUB_REF:'refs/pull/34/merge',GITHUB_SHA:identity.commit};
+ check('PR mode requires explicit opt-in',()=>!candidateRun(pr,[])&&candidateRun(pr,['--candidate']));
+ for(const [key,value] of Object.entries({GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_BASE_REF:'other',GITHUB_REF:'refs/heads/main',GITHUB_SHA:''})){
+  check('PR mode rejects invalid '+key,()=>{
+   try{candidateRun({...pr,[key]:value},['--candidate']);return false;}catch{return true;}
+  });
+ }
  check('valid patch',()=>validatePatch(base,pack(),identity,parse,hash).functions[0]==='Reason68.demo');
  check('wrong package digest',()=>rejected({...pack(),packageSha256:'0'.repeat(64)}));
  check('wrong declared digest',()=>rejected(pack(),'0'.repeat(64)));
@@ -167,7 +174,16 @@ function selfTest(parse,hash){
  need(checks.every(c=>c.ok),'Independent validator self-test failed: '+JSON.stringify(checks));return checks;
 }
 
-module.exports={validatePatch,selfTest,parseAll,scripts,need};
+// Only the read-only candidate workflow opts into PR merge refs. Never use
+// a PR report as evidence from the independent main validation workflow.
+function candidateRun(env,argv){
+ if(!argv.includes('--candidate'))return false;
+ need(env.GITHUB_EVENT_NAME==='pull_request'&&env.GITHUB_BASE_REF==='main'&&
+      /^refs\/pull\/[1-9]\d*\/merge$/.test(env.GITHUB_REF)&&hex40.test(env.GITHUB_SHA),
+      'Expected pull request merge ref targeting main');
+ return true;
+}
+module.exports={validatePatch,selfTest,parseAll,scripts,need,candidateRun};
 if(require.main===module){
 const fs=require('node:fs'),crypto=require('node:crypto'),vm=require('node:vm'),cp=require('node:child_process');
 const hash=s=>crypto.createHash('sha256').update(s,'utf8').digest('hex');
@@ -177,7 +193,11 @@ try{
  const original=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');
  const sha=git('rev-parse','HEAD');report.commit=sha;
  need(!process.env.GITHUB_SHA||process.env.GITHUB_SHA===sha,'Checkout SHA mismatch');
- need(!process.env.GITHUB_REF||process.env.GITHUB_REF==='refs/heads/main','Trusted main ref required');
+ const candidate=candidateRun(process.env,process.argv.slice(2));
+ if(candidate){
+  report.schema='fidorla-candidate-validation-1';
+  report.releaseAuthorized=false;
+ }else need(!process.env.GITHUB_REF||process.env.GITHUB_REF==='refs/heads/main','Trusted main ref required');
  const identity={commit:sha,tree:git('rev-parse','HEAD^{tree}'),blob:git('rev-parse','HEAD:index.html'),sha256:hash(original)};
  const raw=Buffer.from(original,'utf8'),gitBlob=crypto.createHash('sha1').update('blob '+raw.length+'\0').update(raw).digest('hex');
  need(gitBlob===identity.blob,'Checkout bytes differ from Git blob');
@@ -202,9 +222,9 @@ try{
   need(typeof rawPatch==='string'&&Buffer.byteLength(rawPatch,'utf8')<=60000&&typeof declared==='string'&&hex64.test(declared),'Patch input budget or hash');
   const p=JSON.parse(rawPatch);report.requestedPackageSha256=declared;
   const result=validatePatch(original,p,identity,parse,hash,declared);report.patch=result;report.checks.push(...result.checks);
- }else need(report.event==='push'||report.event==='local','Unsupported event');
+ }else need(candidate||report.event==='push'||report.event==='local','Unsupported event');
  report.state='passed';
 }catch(e){report.error=String(e?.message||e).slice(0,1000);process.exitCode=1;}
-finally{fs.writeFileSync('validation-report.json',JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify(report,null,2));if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## Fidorla validation\n\nState: **'+report.state+'**\n\nCommit: '+(report.commit||'unknown')+'\n\nPackage: '+(report.patch?.packageSha256||report.requestedPackageSha256||'baseline')+'\n\nStatic checks only; no candidate execution or deployment.\n');}
+finally{fs.writeFileSync('validation-report.json',JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify(report,null,2));if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## Fidorla '+(report.event==='pull_request'?'candidate regression':'validation')+'\n\nState: **'+report.state+'**\n\nCommit: '+(report.commit||'unknown')+'\n\nPackage: '+(report.patch?.packageSha256||report.requestedPackageSha256||'baseline')+'\n\nStatic checks only; no candidate execution or deployment.\n');}
 
 }

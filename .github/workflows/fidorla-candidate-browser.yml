@@ -21,11 +21,11 @@ jobs:
           fetch-depth: 1
       - name: Static and Node regressions
         run: |
-          node .github/validation/verify.cjs
+          node .github/validation/verify.cjs --candidate
           node .github/validation/stage.cjs --self-test
           node .github/validation/rehearse.cjs
           node .github/validation/chat-dispatch.cjs
-          node .github/validation/functional-regression.cjs
+          node .github/validation/functional-regression.cjs --candidate
           node .github/validation/web-research.cjs
       - name: Real Chromium and IndexedDB regression (intercepted models)
         run: |

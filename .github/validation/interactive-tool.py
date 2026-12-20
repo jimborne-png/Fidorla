@@ -732,7 +732,7 @@ def method_names(path):
 
         # Actual isolated host calls on the corrected candidate, including
         # an independent holdout input, not a model's assertion of success.
-        results=h.ev("""async fixed=>{
+        results_for_methods="""async fixed=>{
           const t={id:crypto.randomUUID(),name:'Methodennamen-Prüfung',active:0,versions:[{code:fixed.code}]};
           const rows=[];
           for(const method of ['double','double_value']){
@@ -740,8 +740,25 @@ def method_names(path):
             await core.revisionBatch(t,method,tests,null,(r,test)=>{rows.push({method,actual:r.result,expected:test.expected,id:r.id});return true;});
           }
           return rows;
-        }""",fixed)
+        }"""
+        results=h.ev(results_for_methods,fixed)
         assert len(results)==6 and all(x['id'] and x['actual']==x['expected'] for x in results),results
+        # Verify the same contract with an inline global handler, optional
+        # chaining, bracket notation and switch cases. Ignore other objects.
+        assigned=(candidate.replace("window.addEventListener('message',e=>{","window.onmessage=function(e){")
+                  .replace("||m.method!=='double'&&m.method!=='doubleValue')return;",
+                           ")return; switch(m?.['method']){case 'double':case 'doubleValue':break;default:return;}")
+                  .replace("})\n</script>", "};\n</script>"))
+        for owner in ('window','self','globalThis'):
+            updated=h.ev(recover,[assigned.replace('window.onmessage',owner+'.onmessage'),['double']])
+            assert updated and updated['contract']==fixed['contract'] and updated['renames']==fixed['renames']
+            rows=h.ev(results_for_methods,updated)
+            assert len(rows)==6 and all(x['id'] and x['actual']==x['expected'] for x in rows),rows
+        for unrelated in (assigned.replace('window.onmessage','port.onmessage'),
+                          candidate.replace('window.addEventListener','port.addEventListener'),
+                          assigned.replace("'fidorla-invoke'", "'other-channel'")):
+            assert h.ev(recover,[unrelated,['double']]) is None
+        print('Global onmessage switch dispatch and isolated holdouts OK; unrelated receivers and channels refused')
         assert len(h.posts)==before
         print('Local camelCase wire-name recovery, exact test preservation, collision/ambiguity refusals, six isolated calls; zero model calls')
     finally:
