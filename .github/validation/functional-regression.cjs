@@ -111,13 +111,14 @@ try{
  const base=getTargets(original,parse);
  for(const [name,cases] of Object.entries(suites)){need(base.has(name),'Baseline target missing: '+name);report.baseline.push({function:name,rows:runCases(base.get(name),cases)});}
  need(report.baseline.every(x=>x.rows.every(r=>r.ok)),'Baseline functional tests failed');
+ const pr=verify.candidateRun(process.env,process.argv.slice(2));
  const event=process.env.GITHUB_EVENT_NAME||'local';let candidate=original,changed=[];
  if(event==='workflow_dispatch'){
   const e=JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH,'utf8')),raw=e.inputs?.patch_json,declared=e.inputs?.package_sha256;
   need(typeof raw==='string'&&Buffer.byteLength(raw,'utf8')<=60000&&typeof declared==='string','Patch input invalid');
   const p=JSON.parse(raw),validated=verify.validatePatch(original,p,identity,parse,hash,declared);candidate=reconstruct(original,p.edits);changed=validated.functions;
   report.packageSha256=p.packageSha256;report.candidateSha256=p.candidateSha256;
- }else need(event==='push'||event==='local','Unsupported event');
+ }else need(pr||event==='push'||event==='local','Unsupported event');
  const next=getTargets(candidate,parse);
  for(const [name,cases] of Object.entries(suites)){need(next.has(name),'Candidate target missing: '+name);report.candidate.push({function:name,changed:changed.includes(name),rows:runCases(next.get(name),cases)});}
  report.uncovered=changed.filter(n=>!Object.hasOwn(suites,n));report.coverage=event!=='workflow_dispatch'?'baseline-only':report.uncovered.length?'partial':'all-changed-functions-have-fixtures';
