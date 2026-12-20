@@ -452,6 +452,114 @@ def patches(path):
     finally:
         h.browser.close()
 
+def migration(path):
+    import hashlib
+    page=src.replace('MainMenu80.mount();','window.mig={Chain222,Quality227,Evidence75,Host220,sha256Text};MainMenu80.mount();')
+    h.boot(path,page)
+    request='Erweitere das Rechenbrett um Verdreifachung. Die Analyse verdoppelt unverändert.'
+    original=fixture.replace('double','analyze')
+    spec=contract['methods']['double']
+    triple=dict(spec,description='Ganze Zahl verdreifachen',tests=[dict(input=dict(n=5),expected=15)])
+    both=dict(version='1',methods=dict(analyze=spec,tripleValue=triple))
+    base=(original.replace('content="analyze"', 'content="analyze,tripleValue"')
+            .replace(json.dumps(contract).replace('double','analyze'),json.dumps(both))
+            .replace("m.method!=='analyze'", "m.method!=='analyze'&&m.method!=='tripleValue'")
+            .replace('result:analyze(m.input.n)',"result:m.method==='analyze'?analyze(m.input.n):3*m.input.n"))
+    def seed(code):
+        return h.ev("""async ([original,code,request])=>{
+          const {Evidence75:E,Quality227:Q,sha256Text:hash}=mig;
+          const t={name:'Rechenbrett',language:'html',active:0,versions:[{code:original,time:Date.now()}],id:crypto.randomUUID()};
+          await T.Storage.put('tools',t);
+          const target={project:'legacy',id:t.id,name:t.name,time:t.versions[0].time,version:0,sourceHash:await hash(original)};
+          const job=await E.start(request,target,[]);
+          const draftId=await Q.draft({request,name:t.name,code,category:'Werkzeuge & Apps',target:{id:t.id,version:1},state:'Vertragsprüfung offen',errors:['Vertrag und deklarierte Methoden stimmen nicht überein']});
+          return E.updateBuild(job,{draftId,draftHash:await hash(code),phase:'awaiting_verification'});
+        }""",[original,code,request])
+    def tool(job):
+        return h.ev("id=>T.Storage.get('tools',id)",job['target']['id'])
+    def verify(job,via):
+        saved=tool(job)
+        assert saved['active']==1 and saved['versions'][0]['code']==original
+        v=saved['versions'][1]
+        assert v['draft227']==job['draftId'] and v['request']==request
+        proof=h.ev("async id=>(await T.Storage.get('memory','standard223:proof:'+id)).value",job['id'])
+        repair=proof['methodNameRepair']
+        assert repair['via']==via and repair['baseHash']==job['draftHash'] and repair['resultHash']==hashlib.sha256(v['code'].encode()).hexdigest()
+        assert repair['renames']==[{'from':'tripleValue','to':'triple_value'}]
+        assert len(proof['tests']['tests'])==3 and all(x['ok'] and x['id'] for x in proof['tests']['tests'])
+        assert h.ev("t=>standard.contract(t).methods",saved)==dict(analyze=spec,triple_value=triple)
+        results=h.ev("""async t=>{
+          const rows=[];
+          for(const method of ['analyze','triple_value'])
+            await core.revisionBatch(t,method,[{input:{n:19}}],null,r=>{rows.push(r.result);return true;});
+          return rows;
+        }""",saved)
+        assert results==[38,57],results
+    try:
+        job=seed(base)
+        command='Host-Aufruf: host:tools repair_draft '+json.dumps(dict(draftId=job['draftId']))
+        before,n=len(h.posts),h.ev("T.rows.length")
+        h.queue[:]=[review]
+        h.loc('#prompt').fill(command)
+        h.loc('#send').click()
+        for _ in range(3):
+            h.page.get_by_role('button',name='Bestätigen',exact=True).last.click(timeout=14000)
+        h.wait(f'T.rows.length>{n}&&!T.busy')
+        row,calls=h.ev('T.rows.at(-1)'),h.posts[before:]
+        assert len(calls)==1 and calls[0][0]['request']==request,row['t'][:600]
+        verify(job,'local')
+        print('Direct registered repair_draft -> original job, local name migration, one review, real tests + two holdouts OK')
+        # Ambiguous input literal prevents a blind rewrite. A real length stop
+        # leaves the first verified patch anchor for the next browser process.
+        source=base.replace('const analyze=',"const label='tripleValue';const analyze=")
+        job=seed(source)
+        q='Repariere den gespeicherten Werkzeugentwurf. Entwurf-ID: '+job['draftId']+'. Keine Änderung fachlicher Sollwerte.'
+        assert h.ev('q=>mig.Chain222.plan230(q).kind',q)=='repair'
+        assert h.ev('q=>mig.Chain222.plan230(q+" Nur lesend, nicht reparieren.").readOnly',q)
+        first=dict(before='content="analyze,tripleValue"',after='content="analyze,triple_value"')
+        cut={'choices':[{'message':{'content':json.dumps(first)+'\n{"before":"incomplete'},'finish_reason':'length'}]}
+        row,calls=h.submit(q,cut,approve=[True,True])
+        assert len(calls)==1 and tool(job)['active']==0 and calls[0][0]['migration']['contract']['methods']['triple_value']==triple
+        h.browser.close()
+        h.boot(path,page)
+        def finish(*pairs):
+            return '\n'.join([json.dumps(dict(before=a,after=b)) for a,b in pairs]+['{"done":true}'])
+        renames=[('"tripleValue":','"triple_value":'),("m.method!=='tripleValue'","m.method!=='triple_value'")]
+        wrong=finish(*renames,('"expected": 15','"expected": 16'))
+        row,calls=h.submit(q,wrong,approve=[True,True])
+        assert len(calls)==1 and 'abgewiesen' in str(row) and tool(job)['active']==0,row['t'][:520]
+        kept=h.ev("()=>mig.Evidence75.read()")
+        assert kept['patch']['edits']==[first] and kept['draftHash']==job['draftHash']
+        row,calls=h.submit(q,finish(*renames),review,approve=[True,True,True])
+        assert calls[0][0]['edits']==[first] and calls[0][0]['request']==request and len(calls)==2
+        verify(job,'patch')
+        print('Length stop -> restart -> changed expected value blocked, partial preserved -> model patch and both real holdouts OK')
+        job=seed(base.replace('<title>Farbklang</title>','<title>Prüfstand</title>').replace('Verdoppeln','Verdopplung starten'))
+        q='Repariere den gespeicherten Werkzeugentwurf. Entwurf-ID: '+job['draftId']+'. Keine Änderung fachlicher Sollwerte.'
+        assert h.ev("""async job=>{
+          const wrong={...job,draftHash:'0'.repeat(64)}, t=await T.Storage.get('tools',job.target.id);
+          return mig.Quality227.resume(job.draftId,new AbortController().signal,wrong,t)
+            .then(()=>false,e=>e.message.includes('Entwurfsintegrität'));
+        }""",job)
+        row,calls=h.submit(q,review,approve=[True,True,False])
+        kept=h.ev("()=>mig.Evidence75.read()")
+        assert tool(job)['active']==0 and kept['methodNameRepair']['resultHash']==kept['draftHash'],row['t'][:600]
+        row,calls=h.submit(q,review,approve=[True,True,True])
+        assert len(calls)==1,row['t'][:600]
+        verify(job,'local')
+        print('Stale draft hash rejected, approval refused, migrated checkpoint resumed and verified OK')
+        valid=base.replace('tripleValue','triple_value')
+        for bad in [valid.replace('triple_value','other'),valid.replace("m.method!=='triple_value'","m.method!=='other'"),
+                    valid.replace('content="analyze,triple_value"','content="analyze"'),
+                    valid.replace('15','17'),valid.replace('"integer"','"number"')]:
+            assert h.ev("""([code,orig,active])=>{try{
+             const plan=standard.migration376(orig,{active:0,versions:[{code:active}]});
+             standard.verifyWires376(code,plan.contract);return false;
+            }catch{return true}}""",[bad,base,original])
+        print('Arbitrary rename, wrong listener, missing declaration, altered oracle and schemas rejected')
+    finally:
+        h.browser.close()
+
 def inspect_draft(path):
     import hashlib
     page=src.replace('MainMenu80.mount();','window.inspectTest={Quality227,Host220,Chain222,EvidenceJournal327};MainMenu80.mount();')
@@ -600,7 +708,7 @@ def method_names(path):
 
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (inspect_draft,method_names,mismatch,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result):
+    for test in (inspect_draft,method_names,migration,mismatch,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
