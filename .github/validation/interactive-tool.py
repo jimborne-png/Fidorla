@@ -327,7 +327,11 @@ const double=""")
         exercise()
         f=h.page.frame_locator('.toolWindowBody iframe').last
         f.locator('#num').fill('9')
-        f.locator('#tempo').click()
+        # As in exercise(), parent scrolling can move the iframe during a click.
+        expect(f.locator('#num')).to_have_value('9')
+        expect(f.locator('#tempo')).to_be_visible()
+        f.locator('#tempo').focus()
+        f.locator('#tempo').press('Enter')
         expect(f.locator('#out')).to_have_text('6')
         print('Actual edit button -> musical requirement -> same ID V2, old function and new 9 beats at 90 BPM OK')
         button.click()
