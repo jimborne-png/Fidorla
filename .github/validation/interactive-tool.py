@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright, expect
 spec=importlib.util.spec_from_file_location('browser',Path(__file__).with_name('p34-browser.py'))
 h=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(h)
-src=Path('index.html').read_text().replace('MainMenu80.mount();','window.core=Core210;window.dev=Development74;MainMenu80.mount();')
+src=Path('index.html').read_text().replace('MainMenu80.mount();','window.core=Core210;window.dev=Development74;window.standard=Standard223;MainMenu80.mount();')
 case='Entwickle ein eigenständiges Werkzeug namens Musikalische Sanduhr. Mit Start, Pause und Musik.'
 calc='Erstelle einen interaktiven Taschenrechner namens Präzisionsrechner.'
 holdout='Entwickle eine interaktive App namens Farbklang mit Musik wie im Musikstudio. Verdopple per Knopf den Eingabewert. Das Werkzeug dauerhaft speichern und öffnen.'
@@ -452,9 +452,50 @@ def patches(path):
     finally:
         h.browser.close()
 
+def method_names(path):
+    h.boot(path,src)
+    try:
+        # Keep the active method and every original test. Only a new, invalid
+        # wire name must change; the original JS calculation stays untouched.
+        both=dict(version='1',methods=dict(double=contract['methods']['double'],
+                                          doubleValue=contract['methods']['double']))
+        candidate=(fixture.replace('content="double"', 'content="double,doubleValue"')
+                   .replace("m.method!=='double'", "m.method!=='double'&&m.method!=='doubleValue'")
+                   .replace(json.dumps(contract),json.dumps(both)))
+        recover="([code,active])=>window.standard.repairDraftMethodNames375(code,active)"
+        before=len(h.posts)
+        fixed=h.ev(recover,[candidate,['double']])
+        assert fixed and fixed['renames']==[{'from':'doubleValue','to':'double_value'}],fixed
+        assert fixed['contract']['methods']=={'double':both['methods']['double'],'double_value':both['methods']['doubleValue']}
+        assert 'const double=n=>n*2;' in fixed['code']
+        assert h.ev("code=>core.methods({active:0,versions:[{code}]})",fixed['code'])==['double','double_value']
+        assert h.ev(recover,[candidate.replace('content="double,doubleValue"','content="double"'),['double']])
+        assert h.ev(recover,[candidate,['double','double_value']]) is None
+        collision=dict(version='1',methods=dict(both['methods'],double_value=both['methods']['doubleValue']))
+        assert h.ev(recover,[candidate.replace(json.dumps(both),json.dumps(collision)),['double']]) is None
+        assert h.ev(recover,[candidate.replace('const double=n=>n*2;', "const label='doubleValue';const double=n=>n*2;"),['double']]) is None
+        assert h.ev(recover,[candidate.replace("m.method!=='double'&&m.method!=='doubleValue'", "!['double','doubleValue'].includes(m.method)"),['double']]) is None
+        assert h.ev(recover,[fixed['code'],['double']]) is None
+        # Actual isolated host calls on the corrected candidate, including
+        # an independent holdout input, not a model's assertion of success.
+        results=h.ev("""async fixed=>{
+          const t={id:crypto.randomUUID(),name:'Methodennamen-Prüfung',active:0,versions:[{code:fixed.code}]};
+          const rows=[];
+          for(const method of ['double','double_value']){
+            const tests=[...fixed.contract.methods[method].tests,{input:{n:31},expected:62}];
+            await core.revisionBatch(t,method,tests,null,(r,test)=>{rows.push({method,actual:r.result,expected:test.expected,id:r.id});return true;});
+          }
+          return rows;
+        }""",fixed)
+        assert len(results)==6 and all(x['id'] and x['actual']==x['expected'] for x in results),results
+        assert len(h.posts)==before
+        print('Local camelCase wire-name recovery, exact test preservation, collision/ambiguity refusals, six isolated calls; zero model calls')
+    finally:
+        h.browser.close()
+
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (mismatch,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result):
+    for test in (method_names,mismatch,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
