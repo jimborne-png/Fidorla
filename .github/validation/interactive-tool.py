@@ -426,6 +426,29 @@ def stream_resume(path):
         row,calls=h.submit(resume,approve=[True])
         assert not calls and 'Teiländerungen nicht' in str(row),row['t'][:450]
         store(pending)
+        # Simulated network interruption after one additional complete object.
+        # Router must rebuild the next eligible model's actual request.
+        extra=dict(before='</body>',after='<footer>Info</footer></body>')
+        h.ev("""content=>{
+          const real=window.fetch;
+          window.fetch=async (url,opts)=>{
+            if(!String(url).includes('api.groq.com')||opts?.method!=='POST')return real(url,opts);
+            window.fetch=real;
+            window.failedModel=JSON.parse(opts.body).model;
+            let sent=false;
+            return new Response(new ReadableStream({pull(controller){
+              if(sent){controller.error(new TypeError('simulated disconnect'));return}
+              sent=true;
+              controller.enqueue(new TextEncoder().encode('data: '+JSON.stringify({choices:[{delta:{content}}]})+'\\n\\n'));
+            }}),{headers:{'Content-Type':'text/event-stream'}});
+          }
+        }""",json.dumps(extra)+'\n{"before":"cut')
+        row,calls=h.submit(resume,'{"before":"partial',approve=[True])
+        pending=job()
+        assert len(calls)==1 and calls[0][2]!=h.ev('()=>window.failedModel'),row['t'][:500]
+        assert pending['patch']['edits']==calls[0][0]['edits']==[status,extra],row['t'][:500]
+        assert [x['kind'] for x in pending['revision378']['attempts']][-2:]==['transport','incomplete']
+        print('Simulated SSE disconnect, alternate eligible model and another interruption retained both edits')
         for edit,reason in [(dict(status,after='conflict'),'Widersprüchliche'),(dict(before='body>',after='x'),'mehrdeutig'),
                             (dict(before='<body><!--',after='y'),'überlappt')]:
             row,calls=h.submit(resume,json.dumps(edit)+'\n{"done":true}',approve=[True])
@@ -434,7 +457,7 @@ def stream_resume(path):
         page=json.dumps(status)+'\n'+json.dumps(legend)+'\n{"more":true}'
         end=json.dumps(dict(before='</title>',after=' V2</title>'))+'\n{"done":true}'
         row,calls=h.submit(resume,page,end,review,approve=[True,True])
-        assert len(calls)==3 and calls[1][0]['edits']==[status,legend] and job()['patchProof']['count']==3,row['t'][:500]
+        assert len(calls)==3 and calls[1][0]['edits']==[status,extra,legend] and job()['patchProof']['count']==4,row['t'][:500]
         saved,=h.ev("()=>T.Storage.all('tools')")
         assert saved['active']==1 and saved['versions'][1]['code'].count(status['after'])==1
         exercise()
@@ -522,6 +545,50 @@ def patch_blocks(path):
         assert second['versions'][1]['code']==expected
         exercise()
         print('Truncated JSON at STOP, verified prefix after restart, invalid replies blocked, multiline JSONL and original UI OK')
+        # Independent receiver: different source, method, contract, and oracle.
+        # The provider is simulated. The host actually runs the receiver iframe.
+        donor=job()['patchProof']
+        attempts=donor['strategy']['attempts']
+        assert attempts[0]['size']>attempts[-1]['size'] and attempts[0]['model']!=attempts[1]['model'],attempts
+        receiver_spec=dict(version='1',methods=dict(square=dict(contract['methods']['double'],
+            description='Quadrat einer ganzen Zahl',tests=[dict(input=dict(n=3),expected=9)])))
+        receiver=(large.replace(json.dumps(contract),json.dumps(receiver_spec)).replace('Farbklang','Quadratbrett')
+                  .replace('double','square').replace('n=>n*2','n=>n*n').replace('Verdoppeln','Quadrieren'))
+        h.submit('Erstelle ein interaktives Werkzeug namens Quadratbrett. Quadriere per Knopf den Eingabewert.',receiver,review,approve=[True])
+        tools=h.ev("()=>T.Storage.all('tools')")
+        other,=[t for t in tools if t['id']!=first['id']]
+        h.browser.close()
+        h.boot(path,src.replace('MainMenu80.mount();','window.transfer=ExperienceTransfer296;MainMenu80.mount();'))
+        # Same roster and output budget in both arms. Predetermine a synthetic
+        # transport ceiling, not a claim about a real provider's performance.
+        comparison=h.ev("""async id=>{
+          const plan=await transfer.revisionPlan378('legacy',id,17000);
+          const probe=data=>{
+            const s=transfer.revisionStrategy378(data,[]);
+            const row=s.order([{p:'groq',m:'llama-3.3-70b-versatile'},{p:'groq',m:'llama-3.1-8b-instant'}])[0];
+            const size=s.block(row.p,row.m,6500).maxBlockChars;
+            return {size,within:size<=1500};
+          };
+          const control=probe({...plan,evidence:[]}),trial=probe(plan);
+          const unrelated=await transfer.revisionPlan378('legacy',id,100);
+          const foreign=await transfer.revisionPlan378('other',id,17000);
+          return {control,trial,matched:plan.evidence.length,unrelated:unrelated.evidence.length,foreign:foreign.evidence.length};
+        }""",other['id'])
+        assert comparison['matched']==1 and comparison['foreign']==comparison['unrelated']==0,comparison
+        assert comparison['trial']['within'] and not comparison['control']['within'],comparison
+        change=json.dumps(dict(before='<body>',after='<body><p>Quadrat</p>'))+'\n{"done":true}'
+        row,calls=h.submit('Erweitere Werkzeug-ID '+other['id']+' um die Überschrift Quadrat.',change,review,approve=[True,True])
+        assert calls[0][0]['development']['revisionAdvice']['confirmedRevisions']==1
+        assert len(calls)==2 and calls[0][0]['section']['relatedRecoveries']==1 and calls[0][0]['section']['maxBlockChars']<=1500,calls[0][0]['section']
+        updated=h.ev("id=>T.Storage.get('tools',id)",other['id'])
+        assert updated['active']==1 and updated['versions'][0]==other['versions'][0],row['t'][:450]
+        holdouts=h.ev("""async t=>{
+          const rows=[];
+          await core.revisionBatch(t,'square',[{input:{n:-8}},{input:{n:17}}],null,r=>{rows.push(r.result);return true;});
+          return rows;
+        }""",updated)
+        assert holdouts==[64,289],holdouts
+        print('Cross-tool recovery: simulated size ceiling',comparison,'independent square holdouts',holdouts)
     finally:
         h.browser.close()
 
