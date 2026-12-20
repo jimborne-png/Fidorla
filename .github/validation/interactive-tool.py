@@ -387,6 +387,56 @@ def mismatch(path):
     finally:
         h.browser.close()
 
+def patch_blocks(path):
+    h.boot(path,src)
+    try:
+        def read():
+            tool,=h.ev("()=>T.Storage.all('tools')")
+            return tool
+        def job():
+            return h.ev("async()=>(await T.Storage.get('memory','evidence75:legacy')).value")
+        large=fixture.replace('<body>','<body><!--'+'unberührt '*1500+'-->')
+        h.submit(holdout,large,review,approve=[True])
+        first=read()
+        request='Erweitere Werkzeug-ID '+first['id']+' um einen Status und eine Legende.'
+        resume='Bauauftrag fortsetzen'
+        status=dict(before='<body>',after='<body>\n<output id="badge">Aktiv</output>')
+        legend=dict(before='<input type="number"',after='<span id="legend" title="} {">Wert</span>\n<input type="number"')
+        # Ordinary provider STOP, even though the last JSON string was cut.
+        broken=json.dumps(status)+'\n{"before":"unfinished'
+        row,calls=h.submit(request,broken,approve=[True])
+        pending=job()
+        assert len(calls)==1 and read()==first and pending['phase']=='incomplete',row['t'][:500]
+        assert pending['patch']['edits']==[status] and 'unfinished' not in str(pending)
+        assert resume in str(row) and 'Gesicherte Änderungen: 1' in str(row),row['t'][:500]
+        h.browser.close()
+        h.boot(path,src.replace('MainMenu80.mount();','window.ev378=Evidence75;MainMenu80.mount();'))
+        # A stale response must not overwrite edits saved during transmission.
+        assert h.ev("""async pending=>{
+          const stale={...pending,patch:null};
+          try{await ev378.updateBuild(stale,{patch:null},stale);return false}
+          catch(e){return e.message.includes('zwischenzeitlich geändert')}
+        }""",pending)
+        assert job()==pending
+        # Invalid JSON may not be skipped to reach a later completion marker.
+        for reply,reason in [('{"before":oops}\n{"done":true}','Ungültiges JSON'),
+                             ('{"done":true}\n'+json.dumps(legend),'Daten nach Patchabschluss'),
+                             ('{"before":"<body>","after":"x","done":true}','Ungültige Felder')]:
+            row,calls=h.submit(resume,reply,approve=[True])
+            assert len(calls)==1 and calls[0][0]['edits']==[status] and reason in str(row),row['t'][:500]
+            assert job()['patch']==pending['patch'] and read()==first
+        formatted='```jsonl\r\n'+json.dumps(legend,indent=2)+'\r\n{\n "done": true\n}\r\n```'
+        row,calls=h.submit(resume,formatted,review,approve=[True,True])
+        assert len(calls)==2 and calls[0][0]['edits']==[status] and job()['id']==pending['id'],row['t'][:500]
+        second=read()
+        assert second['active']==1 and second['versions'][0]==first['versions'][0] and job()['patchProof']['count']==2
+        expected=large.replace(status['before'],status['after']).replace(legend['before'],legend['after'])
+        assert second['versions'][1]['code']==expected
+        exercise()
+        print('Truncated JSON at STOP, verified prefix after restart, invalid replies blocked, multiline JSONL and original UI OK')
+    finally:
+        h.browser.close()
+
 def patches(path):
     h.boot(path,src)
     try:
@@ -770,7 +820,7 @@ def method_names(path):
 
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (inspect_draft,method_names,migration,mismatch,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result):
+    for test in (inspect_draft,method_names,migration,mismatch,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
