@@ -3428,6 +3428,7 @@ async function patchRevision(job,base,signal,errors=[],migration=null,inspect382
   }else{
    const target=state.pending.find(t=>t.ref===item.repair&&c.repair.includes(t.ref));
    const plan=target&&c.plans.get(target.ref);
+   if(c.confirmOnly&&!Object.hasOwn(item,'confirm'))return invalid(c,'repair',false,'confirmation',index);
    if(target&&plan&&Object.keys(item).length===2){
     if(Object.hasOwn(item,'confirm')){
      if(!plan.compact||item.confirm!==plan.token)return invalid(c,'repair',false,'confirmation',index);
@@ -3554,7 +3555,7 @@ async function patchRevision(job,base,signal,errors=[],migration=null,inspect382
     if(t.code==='noop')await original384(t);
     const alternate=!plan&&targets.length===1&&['noop','intermediate'].includes(t.code)&&t.block.offset===-1&&
      t.length<=1800&&t.before.trim()&&failures>0&&failures<3;
-    const mode=alternate?'replacement':failures>=3?'disjoint':failures?'focused':'initial';
+    const mode=compact&&failures>=4?'confirmation':alternate?'replacement':failures>=3?'disjoint':failures?'focused':'initial';
     repair.push({ref:t.ref,code:t.code,last:t.last,
      previousOutcome:stalled,reason:why.reason,mode,failures,
      ...(alternate?{alternative:{repair:t.ref,before:t.before,
@@ -3572,13 +3573,13 @@ async function patchRevision(job,base,signal,errors=[],migration=null,inspect382
     format:repair[0]?.confirmation?JSON.stringify(repair[0].confirmation):
      repair.length?'{"repair":"'+repair[0].ref+'","edits":[{"before":"...","after":"..."}]}':'{"before":"...","after":"..."}',
     lastLine:'{"done":true}'}:undefined;
-   cursor={alternative384:!!repair[0]?.alternative,failures,pos:0,depth:0,index:0,need:fault?.need||0,missing:0,initial:edits.length,plans,repair:repair.length?repair.map(t=>t.ref):null};
+   cursor={confirmOnly:repair[0]?.mode==='confirmation',alternative384:!!repair[0]?.alternative,failures,pos:0,depth:0,index:0,need:fault?.need||0,missing:0,initial:edits.length,plans,repair:repair.length?repair.map(t=>t.ref):null};
    if(!cursor.repair&&state.resumePage)state.resumePage=false;
    const section=strategy.block(p,m,tokens);
    attempt={model:p+':'+m,tokens,size:section.maxBlockChars};
    return JSON.stringify({...input,edits,correction,...(repair.length?{repair}:{}),section:{...section,availableBlocks:12-edits.length}});
   },
-  system(){return cursor.alternative384?' Nur eine JSON-Zeile mit exakt repair (angeforderte Referenz) und edits (ein before/after-Paar gemäß alternative oder mit freiem Basisanker). Keine sonstigen Felder. Letzte Zeile separat {"done":true}.':cursor.repair?repairPrompt381:normalPrompt381},
+  system(){return cursor.confirmOnly?' Nur wenn fachlich richtig: exakt das angeforderte confirmation-Objekt und auf eigener Zeile {"done":true}. Keine neuen Änderungen.':cursor.alternative384?' Nur eine JSON-Zeile mit exakt repair (angeforderte Referenz) und edits (ein before/after-Paar gemäß alternative oder mit freiem Basisanker). Keine sonstigen Felder. Letzte Zeile separat {"done":true}.':cursor.repair?repairPrompt381:normalPrompt381},
   async chunk(raw){
    try{await collect(raw,false)}catch(e){e.terminal=true;throw e}
   },
@@ -3651,8 +3652,12 @@ async function patchRevision(job,base,signal,errors=[],migration=null,inspect382
  }
  while(!locallyCompleted){
   const pending=state.pending[0];
-  if(pending&&failures384(pending)>=4){
-   const notice=pending.ref+' · Vier Reparaturantworten ohne Fortschritt. Automatische Wiederholung pausiert. Zwischenstand erhalten.';
+  // A clean empty repair may still have the exact confirmation available
+  // within the current two-post budget. Never continue a failed free rewrite.
+  const confirmOnly=posts===1&&pending?.failures384===4&&attempts.at(-1)?.outcome382==='no_repair'&&
+   cursor.plans.get(pending.ref)?.compact;
+  if(pending&&failures384(pending)>=4&&!confirmOnly){
+   const notice=pending.ref+' · Mehrere Reparaturantworten ohne Fortschritt. Automatische Wiederholung pausiert. Zwischenstand erhalten.';
    if(posts||!await confirm384(notice+' Eine neue begrenzte Runde mit freiem Basisanker anfordern?',{Ursache:pending.code,Auftrag:job.request}))
     throw Error(notice+' Details: Bauauftragsdiagnose.');
    pending.failures384=3;
