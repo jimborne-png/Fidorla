@@ -1334,22 +1334,22 @@ def chat_reference(path):
      await T.Storage.put('memory',{id:'chat',value:{turns}});
     }""")
     for state in ['selected','stale','foreign','missing']:
-     term=''
-     if state=='stale':h.ev("()=>window.selected[0].text='stale'")
-     if state=='foreign':
-      h.ev("""async()=>{window.selected[0].text='Bauauftrag fortsetzen';let row=await T.Storage.get('memory','chat');row.value.turns[4638].project='other';await T.Storage.put('memory',row)}""")
-     if state=='missing':h.ev("()=>window.selected=[]")
-     h.queue[:]=[json.dumps(dict(actions=[dict(kind='chat',term='C4639')],reason='Lese die lokale Referenz für die Diagnose.')),json.dumps(dict(actions=[],reason='Keine weiteren Abfragen geplant.'))]
-     result=h.ev("""async term=>{const q='Warum scheitert der Bauauftrag mit C1? Nur lesen.'+term;return (await cycle.run(q,'legacy',new AbortController().signal,{currentUserMessage:q,selectedConversation:window.selected})).evidence}""",term)
-     print('Chat reference',state,result['observations'][0]['status'])
-     x=result['observations'][0]
-     if state!='selected':assert x['code']=='LOCAL_REFERENCE_INVALID'
-     else:assert x['status']=='returned' and x['data']['records'][0]['text']=='Bauauftrag fortsetzen'
+        term=''
+        if state=='stale':h.ev("()=>window.selected[0].text='stale'")
+        if state=='foreign':
+         h.ev("""async()=>{window.selected[0].text='Bauauftrag fortsetzen';let row=await T.Storage.get('memory','chat');row.value.turns[4638].project='other';await T.Storage.put('memory',row)}""")
+        if state=='missing':h.ev("()=>window.selected=[]")
+        h.queue[:]=[json.dumps(dict(actions=[dict(kind='chat',term='C4639')],reason='Lese die lokale Referenz für die Diagnose.')),json.dumps(dict(actions=[],reason='Keine weiteren Abfragen geplant.'))]
+        result=h.ev("""async term=>{const q='Warum scheitert der Bauauftrag mit C1? Nur lesen.'+term;return (await cycle.run(q,'legacy',new AbortController().signal,{currentUserMessage:q,selectedConversation:window.selected})).evidence}""",term)
+        print('Chat reference',state,result['observations'][0]['status'])
+        x=result['observations'][0]
+        if state!='selected':assert x['code']=='LOCAL_REFERENCE_INVALID'
+        else:assert x['status']=='returned' and x['data']['records'][0]['text']=='Bauauftrag fortsetzen'
     h.browser.close()
 
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (chat_reference,local_repair,inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result):
+    for test in (inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
