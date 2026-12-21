@@ -122,8 +122,14 @@ def wrong_result(path):
         assert 'nicht freigegeben' in row['t'] and not h.ev("()=>T.Storage.all('tools')")
         assert h.ev("""async()=> (await T.Storage.all('memory')).some(r=>r.id.startsWith('quality227:draft:')&&r.value.state==='Vertragsprüfung offen')""")
         print('Wrong implementation rejected despite positive review')
+        # One explicit repair consent covers one proposal. A no-op remains
+        # rejected and another authorized resume can try a different model.
+        row,failed=h.submit('Bauauftrag fortsetzen',broken,approve=[True,True])
+        assert len(failed)==1 and 'Unveränderter' in str(row) and not h.ev("()=>T.Storage.all('tools')"),row['t'][:400]
+        h.browser.close()
+        h.boot(path,src)
         row,requests=h.submit('Bauauftrag fortsetzen',fixture,review,approve=[True,True,True])
-        assert len(requests)==2 and requests[0][0]['code']==broken
+        assert len(requests)==2 and requests[0][0]['code']==broken and requests[0][2]!=failed[0][2]
         assert 'value-mismatch' in requests[0][0]['diagnostic']
         assert '2/2' in row['t'],row
         exercise()
@@ -151,7 +157,7 @@ def limits(path):
         prefix=fixture[:290]
         cut={'choices':[{'message':{'content':prefix},'finish_reason':'length'}]}
         row,requests=h.submit(holdout,cut,cut)
-        assert len(requests)==2 and requests[1][0]['unverifiedPartial']==prefix,row
+        assert len(requests)==2 and requests[0][2]!=requests[1][2] and requests[1][0]['unverifiedPartial']==prefix,row
         assert h.ev("""async prefix=>{
           const x=(await T.Storage.get('memory','evidence75:legacy')).value;
           return x.partial===prefix&&x.phase==='incomplete'&&!x.draftId&&!(await T.Storage.all('tools')).length;
@@ -611,6 +617,103 @@ def open_work(path):
     finally:
         h.browser.close()
 
+def review_recovery(path):
+    h.boot(path,src)
+    try:
+        # Positive simulated model reviews cannot bypass the real local parser.
+        broken=fixture.replace('const double=n=>n*2;', 'const double=n=>;')
+        row,calls=h.submit(holdout,broken,review,broken,fixture,review,approve=[True])
+        assert len(calls)==5 and calls[2][2]!=calls[3][2] and 'Syntaxprüfung' in str(calls[2][0]['errors']),row['t'][:500]
+        saved,=h.ev("()=>T.Storage.all('tools')")
+        assert saved['versions'][0]['code']==fixture
+        exercise()
+        print('Local syntax failure, rejected unchanged repair, alternate model, fresh review and real tests OK')
+    finally:
+        h.browser.close()
+
+def protocol_recovery(path):
+    # Simulated provider responses, real host routing, persistent Chromium and IndexedDB.
+    h.boot(path,src)
+    try:
+        def job():
+            return h.ev("async()=>(await T.Storage.get('memory','evidence75:legacy')).value")
+        def tools():
+            return h.ev("()=>T.Storage.all('tools')")
+        def lines(*items):
+            return '\n'.join([*map(json.dumps,items),'{"done":true}'])
+        resume='Bauauftrag fortsetzen'
+        large=fixture.replace('</head>','<!--'+'Basis '*2300+'--></head>')
+        row,calls=h.submit(holdout,'<html><body>',large,'{"issues":[]}',review,approve=[True])
+        first,=tools()
+        assert len(calls)==4 and calls[0][2]!=calls[1][2],row['t'][:600]
+        assert [x['phase'] for x in job()['recovery380']]==['generation','review']
+        status=dict(before='<body>',after='<body><span>Status</span>')
+        legend=dict(before='<input type="number"',after='<label>Wert</label><input type="number"')
+        foot=dict(before='</body>',after='<footer>Info</footer></body>')
+        task='Erweitere Werkzeug-ID '+first['id']+' um Status, Legende und Fußzeile.'
+        mixed=dict(legend,done=True,comment='IGNORED_PAYLOAD')
+        row,calls=h.submit(task,lines(status,mixed,foot),lines(),approve=[True])
+        pending=job()
+        p=pending['patch']
+        assert len(calls)==2 and calls[0][2]!=calls[1][2] and tools()==[first],row['t'][:500]
+        packet=calls[1][0]
+        assert packet['correction']['code']=='fields' and packet['correction']['missing']==1 and packet['correction']['detail']=='mixed_marker'
+        assert packet['edits']==p['edits']==[status,foot] and 'IGNORED_PAYLOAD' not in str(packet)+str(p)
+        assert p['conflicts379']['delivery380']['need']==1
+        assert pending['revision378']['attempts'][-2]['code']=='fields'
+        h.browser.close()
+        h.boot(path,src)
+        assert job()==pending
+        tampered=json.loads(json.dumps(pending))
+        tampered['patch']['conflicts379']['delivery380']['need']=0
+        def put(value):
+            h.ev("value=>T.Storage.put('memory',{id:'evidence75:legacy',value})",value)
+        put(tampered)
+        row,calls=h.submit(resume,approve=[True])
+        assert not calls and tools()==[first] and 'geändert' in str(row),row['t'][:500]
+        put(pending)
+        duplicate='{"before":"x","before":"<input","after":"y"}\n{"done":true}'
+        row,calls=h.submit(resume,duplicate,lines(legend),review,approve=[True,True])
+        assert len(calls)==3 and calls[1][0]['correction']['code']=='duplicate',row['t'][:500]
+        assert calls[1][0]['edits']==[status,foot]
+        second,=tools()
+        expected=large
+        for edit in [status,legend,foot]:
+            expected=expected.replace(edit['before'],edit['after'])
+        assert second['versions'][1]['code']==expected and second['versions'][0]==first['versions'][0]
+        exercise()
+        print('HTML and review fallback, invalid fields between valid edits, no false done, tamper, restart and duplicate key recovery OK')
+        # A failure during repair of a reviewed draft must not let save() clear the patch.
+        title=dict(before='</title>',after=' Neu</title>')
+        tip=dict(before='</footer>',after='!</footer>')
+        extra=dict(before='</label>',after=':</label>')
+        issues=json.dumps(dict(allowed=True,issues=['Satzzeichen ergänzen'],warnings=[]))
+        row,calls=h.submit('Erweitere Werkzeug-ID '+first['id']+' um Titelzusatz und Satzzeichen.',
+                           lines(title),issues,lines(tip,dict(extra,wrong=True)),lines(),approve=[True])
+        draft=job()
+        assert len(calls)==4 and draft['draftId'] and draft['patch']['edits']==[tip] and tools()==[second],row['t'][:500]
+        assert draft['patch']['baseHash']==draft['draftHash']
+        h.browser.close()
+        h.boot(path,src)
+        altered=dict(before='"expected": 14',after='"expected": 15')
+        row,rejected=h.submit(resume,lines(altered),approve=[True])
+        assert len(rejected)==1 and 'Sollwert des Entwurfs geändert' in str(row) and tools()==[second],row['t'][:500]
+        assert job()['patch']['edits']==[tip] and job()['migrationRejection']['baseHash']==draft['draftHash']
+        row,calls=h.submit(resume,lines(extra),review,approve=[True,True])
+        assert calls[0][0]['rejectedMigration']['report']['failures'] and calls[0][2]!=rejected[0][2]
+        assert len(calls)==2 and calls[0][0]['edits']==[tip] and calls[0][0]['binding']['draft']==draft['draftId'],row['t'][:500]
+        for edit in [title,tip,extra]:
+            expected=expected.replace(edit['before'],edit['after'])
+        third,=tools()
+        assert third['versions'][2]['code']==expected and third['active']==2
+        exercise()
+        row,calls=h.submit('Erweitere Werkzeug-ID '+first['id']+' um ein weiteres Detail.',
+                           '{"allowed":false,"issues":[]}',approve=[True])
+        assert len(calls)==1 and tools()==[third] and 'abgelehnt' in str(row),row['t'][:500]
+        print('Review repair preserved draft patch across restart, exact result and no retry on refusal OK')
+    finally:
+        h.browser.close()
+
 def patch_blocks(path):
     h.boot(path,src)
     try:
@@ -628,9 +731,9 @@ def patch_blocks(path):
         legend=dict(before='<input type="number"',after='<span id="legend" title="} {">Wert</span>\n<input type="number"')
         # Ordinary provider STOP, even though the last JSON string was cut.
         broken=json.dumps(status)+'\n{"before":"unfinished'
-        row,calls=h.submit(request,broken,approve=[True])
+        row,calls=h.submit(request,broken,broken,approve=[True])
         pending=job()
-        assert len(calls)==1 and read()==first and pending['phase']=='incomplete',row['t'][:500]
+        assert len(calls)==2 and calls[1][0]['edits']==[status] and read()==first and pending['phase']=='incomplete',row['t'][:500]
         assert pending['patch']['edits']==[status] and 'unfinished' not in str(pending)
         assert resume in str(row) and 'Gesicherte Änderungen: 1' in str(row),row['t'][:500]
         h.browser.close()
@@ -646,9 +749,10 @@ def patch_blocks(path):
         for reply,reason in [('{"before":oops}\n{"done":true}','Ungültiges JSON'),
                              ('{"done":true}\n'+json.dumps(legend),'Daten nach Patchabschluss'),
                              ('{"before":"<body>","after":"x","done":true}','Ungültige Felder')]:
-            row,calls=h.submit(resume,reply,approve=[True])
-            assert len(calls)==1 and calls[0][0]['edits']==[status] and reason in str(row),row['t'][:500]
-            assert job()['patch']==pending['patch'] and read()==first
+            row,calls=h.submit(resume,reply,reply,approve=[True])
+            assert len(calls)==2 and calls[0][0]['edits']==[status] and reason in str(row),row['t'][:500]
+            assert job()['patch']['edits']==pending['patch']['edits'] and job()['patch']['hash']==pending['patch']['hash'] and read()==first
+            assert calls[1][0]['correction']['missing'] and calls[0][2]!=calls[1][2]
         # Ambiguous generated anchor. Only a wider, unique anchor qualifies.
         bad=json.dumps(dict(before='input',after='<span>Wert</span>input'))+'\n{"done":true}'
         formatted='```jsonl\r\n'+json.dumps(dict(repair='C1',edits=[legend]),indent=2)+'\r\n{\n "done": true\n}\r\n```'
@@ -736,9 +840,9 @@ def patches(path):
         firstEdit=('<body>','<body><output id="badge">Aktiv</output>')
         line=patch(firstEdit).splitlines()[0]
         cut={'choices':[{'message':{'content':line+'\n{"before":"abc'},'finish_reason':'length'}]}
-        row,calls=h.submit('Erweitere das Werkzeug. Werkzeug-ID '+key+'. Zeige Aktiv und eine Farbwahl an.',cut,approve=[True])
+        row,calls=h.submit('Erweitere das Werkzeug. Werkzeug-ID '+key+'. Zeige Aktiv und eine Farbwahl an.',cut,cut,approve=[True])
         pending=job()
-        assert len(calls)==1 and pending['patch']['edits']==[json.loads(line)] and pending['phase']=='incomplete' and read()==first,display(row)
+        assert len(calls)==2 and calls[1][0]['edits']==pending['patch']['edits']==[json.loads(line)] and pending['phase']=='incomplete' and read()==first,display(row)
         h.browser.close()
         h.boot(path,src)
         row,calls=h.submit('Nimm eine ressourcenschonende Teiländerung vor. Auftrags-ID: '+pending['id']+' Werkzeug-ID: '+key+' EvidenceID: 9ba04138-e1eb-4277-9be7-f9b4377fd12c',
@@ -852,8 +956,8 @@ def migration(path):
         assert h.ev('q=>mig.Chain222.plan230(q+" Nur lesend, nicht reparieren.").readOnly',q)
         first=dict(before='content="analyze,tripleValue"',after='content="analyze,triple_value"')
         cut={'choices':[{'message':{'content':json.dumps(first)+'\n{"before":"incomplete'},'finish_reason':'length'}]}
-        row,calls=h.submit(q,cut,approve=[True,True])
-        assert len(calls)==1 and tool(job)['active']==0 and calls[0][0]['migration']['contract']['methods']['triple_value']==triple
+        row,calls=h.submit(q,cut,cut,approve=[True,True])
+        assert len(calls)==2 and calls[1][0]['edits']==[first] and tool(job)['active']==0 and calls[0][0]['migration']['contract']['methods']['triple_value']==triple
         h.browser.close()
         h.boot(path,page)
         def finish(*pairs):
@@ -1100,7 +1204,7 @@ def method_names(path):
 
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result):
+    for test in (inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
