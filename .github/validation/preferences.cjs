@@ -7,7 +7,7 @@ function slice(start,end){
  assert.ok(a>=0&&b>a,start);
  return html.slice(a,b);
 }
-const source=['Memory233','Experience217','ExperienceTransfer296'].map(k=>slice('const '+k+'=(()=>{','\n})();')+'\n})();\n').join('')+
+const source=['Memory233','Experience217','ExperienceTransfer296','SongRecall279'].map(k=>slice('const '+k+'=(()=>{','\n})();')+'\n})();\n').join('')+
  'const '+slice('Chain222=(()=>{','\nfunction studioExecutionAllowed313')+
  '\nreturn {Chain222,Experience217,ExperienceTransfer296}';
 const current='Überprüfe meine aktuell gespeicherten kreativen Nutzerpräferenzen.';
