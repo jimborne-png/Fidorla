@@ -1347,9 +1347,87 @@ def chat_reference(path):
         else:assert x['status']=='returned' and x['data']['records'][0]['text']=='Bauauftrag fortsetzen'
     h.browser.close()
 
+def adaptive_read(path):
+    page=src.replace('MainMenu80.mount();','window.M={SongRecall279,TextMeasure309,Host220,Chain222,ExperienceTransfer296,Router,AdaptiveMethod311,Context211,songRevision267};MainMenu80.mount();')
+    h.boot(path,page)
+    try:
+        parts=['Blue Lantern','Pop, 120 BPM, wind and strings','[Verse]\nAaAa aba ABABA aa aa 🎼\n[Chorus]\nBring the light to me\n[Chorus]\nI go home tonight']
+        work=dict(workId='w1',selected='v1',versions=[dict(id='v1',parts=parts,time=1)])
+        h.ev("value=>T.Storage.put('memory',{id:'core210:work:legacy',value})",work)
+        h.ev("""()=>T.Storage.put('memory',{id:'core210:work-archive:other:xx',value:{versions:[{id:'xx',parts:['Foreign','Rock 100 BPM','[Verse]\\nOther project\\nNever share it']}]}})""")
+        before=len(h.posts)
+        request='Gib mir bitte den gespeicherten Song „Blue Lantern“ im Original und zähle exakt, wie oft „[Chorus]“ vorkommt. Nicht neu generieren.'
+        assert not h.ev("q=>M.songRevision267(q)",request)
+        row,calls=h.submit(request)
+        assert not calls and '2 Treffer' in row['t'] and 'Gegenprobe: 2' in row['t'] and all(x in row['t'] for x in parts),row['t']
+        h.browser.close()
+        h.boot(path,page)
+        row,calls=h.submit('Und wie oft kommt „ABA“ darin vor, auch überlappend?')
+        assert '2 Treffer' in row['t'] and 'überlappend' in row['t'] and not calls,row['t']
+        for q,n in [('Und „ABA“?',1),('Zähle „.*“ im Text: a.*b.*c',2),('Zähle „🚀“ im Protokoll: 🚀abc🚀🚀',3),
+                    ('Wie oft kommt „[Chorus]“ im Song „Blue Lantern“ vor?',2)]:
+            row,calls=h.submit(q)
+            assert not calls and str(n)+' Treffer' in row['t'],row['t']
+        row,calls=h.submit('Gib mir den gespeicherten Song „Blue Lantern“. Ändere nichts und erstelle keinen neuen Song.')
+        assert parts[2] in row['t'] and not calls
+        row,calls=h.submit('Zeige mir den gespeicherten Song „Foreign“ und zähle „abc“.')
+        assert not calls and 'Keine eindeutig' in row['t'] and 'Never share' not in row['t'],row['t']
+        assert not h.ev("()=>T.Storage.all('tools')") and len(h.posts)==before
+        assert h.ev("async()=>(await T.Storage.get('memory','core210:work:legacy')).value")==work
+        for q,prod in [('Erstelle keinen neuen Song, lies nur den gespeicherten Song.',False),
+                       ('Bitte den Song nicht neu generieren.',False),('Erstelle einen Song.',True),
+                       ('Kein neues Bild generieren, sondern ein Video produzieren.',True)]:
+            assert ('produce' in h.ev("t=>M.Chain222.plan230(t).goals",q))==prod
+        assert h.ev("()=>M.SongRecall279.local383('Ändere den Refrain im Song „Blue Lantern“ und gib ihn wieder aus.')")==None
+        print('Natural original retrieval, exact literal search, overlap, restart, negations, project boundary and no production or provider OK')
+        plan=dict(intent='NEED_TOOL',method='occurrences',source='Zählt exakte Zeichenfolgen',reason='Lokale Suche',input=dict(text='LALALA',needle='LA'))
+        choose="async ([q,plan])=>(await M.AdaptiveMethod311.review(q,plan,new AbortController().signal,true)).plan"
+        models=[]
+        for task in ['Zähle die Vorkommen einer Zeichenfolge in Wartungsprotokollen.','Wie oft kommt ein Kürzel in einem Artikel vor?']:
+            h.queue[:]=[json.dumps(plan)]
+            answer=h.ev(choose,[task,plan])
+            packet,_,model=h.posts[-1]
+            models.append(model)
+            h.ev("m=>window.switchModel=m",model)
+            assert answer['intent']=='INVOKE_TOOL' and answer['toolId']=='host:text'
+            assert packet['methodEvidence383']['literal']['domains']==['song','text'] and 'Blue Lantern' not in str(packet)
+            assert h.ev("async a=>(await M.Host220.invoke(a.toolId,a.method,a.input)).result.count",answer)==3
+        assert models[0]!=models[1],models
+        print('Re-read measured strategy across intercepted model routes, no live model learning claimed',models)
+        h.ev("""async()=>{const r=await T.Storage.get('memory','experience-index383:legacy');r.value.rows[0].method='changed';await T.Storage.put('memory',r)}""")
+        assert h.ev("async()=>M.ExperienceTransfer296.advice383('legacy','zähle','occurrences').then(()=>false,()=>true)")
+    finally:
+        h.browser.close()
+
+def independent_checks(path):
+    h.boot(path,src)
+    try:
+        before=len(h.posts)
+        for code,ok in [(fixture,True),(fixture.replace('n=>n*2','n=>n===7?14:n===-2?-4:0'),False)]:
+            h.ev("""code=>{window.q=null;standard.qualify({id:'trial',active:0,versions:[{code}]}).then(v=>window.q=v)}""",code)
+            h.page.locator('dialog[open]').get_by_role('button',name='Bestätigen',exact=True).click()
+            h.wait('window.q')
+            q=h.ev('window.q')
+            assert len(q['tests'])==2 and all(x['ok'] for x in q['tests'])
+            assert len(q['independent383'])==2 and all(x['id'] and x['ok']==ok for x in q['independent383']),q
+            assert (q['state']=='Vertrag und Sollwerttests bestanden')==ok
+        dummy=fixture.replace('n=>n*2',"""n=>n==='inspect alpha'?'ok alpha':n==='inspect beta'?'ok beta':'ok'""")
+        declaration=json.loads(json.dumps(contract))
+        m=declaration['methods']['double']
+        m['input']['properties']['n']['type']='string'
+        m['output']['type']='string'
+        m['description']='Aufgaben auf Fehler untersuchen'
+        m['tests']=[dict(input={'n':'inspect '+s},expected='ok '+s) for s in ['alpha','beta']]
+        dummy=dummy.replace(json.dumps(contract),json.dumps(declaration))
+        assert h.ev('code=>standard.fixtureRisk383({active:0,versions:[{code}]})',dummy)==['double']
+        assert len(h.posts)==before
+        print('Independent unseen numeric probes rejected canned answers with passing declared tests. Literal task lookup detected.')
+    finally:
+        h.browser.close()
+
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair):
+    for test in (inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
