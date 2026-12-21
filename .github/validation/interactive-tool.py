@@ -1427,9 +1427,129 @@ def independent_checks(path):
     finally:
         h.browser.close()
 
+def persistent_conflict(path):
+    # Simulated provider. Real Router, IndexedDB, SHA-256, approvals and iframe.
+    app=src.replace('MainMenu80.mount();','window.transfer=ExperienceTransfer296;MainMenu80.mount();')
+    def lines(*items):
+        return '\n'.join([*map(json.dumps,items),'{"done":true}'])
+    def job():
+        return h.ev("async()=>(await T.Storage.get('memory','evidence75:legacy')).value")
+    def tools():
+        return h.ev("()=>T.Storage.all('tools')")
+    def read(key):
+        return h.ev("async key=>(await T.Storage.get('memory',key)).value",key)
+    def put(key,value):
+        h.ev("([id,value])=>T.Storage.put('memory',{id,value})",[key,value])
+    large=fixture.replace('</head>','<!--'+'Basis '*2300+'--></head>')
+    a=dict(before='<body>',after='<body><span>Status</span>')
+    b=dict(before='<input type="number"',after='<label>Wert</label><input type="number"')
+    c=dict(before='</body>',after='<footer>Info</footer></body>')
+    d=dict(before='<span>Status</span>',after='<span>Status</span>')
+    e=dict(before=d['before'],after='<span>Neu</span>')
+    resume='Bauauftrag fortsetzen'
+    h.boot(path,app)
+    try:
+        h.submit(holdout,large,review,approve=[True])
+        first,=tools()
+        task='Erweitere Werkzeug-ID '+first['id']+' um Status, Legende und Fußzeile.'
+        h.submit(task,lines(a,b,c,d),lines(dict(repair='C1',edits=[e])),approve=[True])
+        # Emulate only the legacy serialization. The actual first event and
+        # rejected repair must come from the normal patch stream.
+        h.ev("""async()=>{
+          const row=await T.Storage.get('memory','evidence75:legacy'),j=row.value,p=j.patch,s=p.conflicts379;
+          delete s.pending[0].lastHash382;
+          delete s.pending[0].failures384;
+          const data=new TextEncoder().encode(JSON.stringify([j.project,j.request,p.hash,p.rollbackCount,s]));
+          p.contextHash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),x=>x.toString(16).padStart(2,'0')).join('');
+          await T.Storage.put('memory',row);
+        }""")
+        row,calls=h.submit(resume,lines(e),lines(e),approve=[True,False,True])
+        saved=job()
+        assert 'Reparaturreferenz fehlt' in row['t'] and 'C1 Patchanker nur im Zwischenstand' in row['t']
+        assert len(calls)==2 and saved['patch']['edits']==[a,b,c]
+        t,=saved['patch']['conflicts379']['pending']
+        assert t['last']=='intermediate' and t['code']=='noop'
+        h.browser.close()
+        h.boot(path,app)
+        row,calls=h.submit('Bauauftragsdiagnose')
+        assert 'Altprotokoll ohne Einzelhash' in row['t'] and 'bytegleich' in row['t'] and not calls and job()==saved
+        event=read(t['firstEvent'])
+        put(t['firstEvent'],dict(event,after='changed'))
+        row,calls=h.submit(resume,approve=[True])
+        assert 'Konfliktbeleg' in row['t'] and not calls and job()['patch']==saved['patch']
+        put(t['firstEvent'],event)
+        row,calls=h.submit(resume,approve=[True,False,False])
+        assert not calls and job()['patch']==saved['patch'] and tools()==[first]
+        row,calls=h.submit(resume,review,approve=[True,True,True])
+        assert len(calls)==1 and job()['id']==saved['id']
+        second,=tools()
+        expected=large
+        for edit in [a,b,c]:
+            expected=expected.replace(edit['before'],edit['after'])
+        assert second['versions'][0]==first['versions'][0] and second['versions'][1]['code']==expected
+        proof=job()['patchProof']['strategy']['attempts'][-1]
+        assert proof['tokens']==0 and proof['model']=='local:confirmed'
+        receipt=proof['repairs'][0]['identity']['id']
+        same=read(receipt)
+        assert same['priorHash']==same['resultHash']==saved['patch']['hash'] and same['eventHash']==t['eventHash']
+        exercise()
+        print('Persistent noop C1, legacy intermediate repair, missing reference, restart, tamper, decline, exact three-edit identity and UI OK')
+        spec=dict(version='1',methods=dict(square=dict(contract['methods']['double'],
+            description='Quadrat einer ganzen Zahl',tests=[dict(input=dict(n=3),expected=9)])))
+        receiver=(large.replace(json.dumps(contract),json.dumps(spec)).replace('Farbklang','Quadratbrett')
+                  .replace('double','square').replace('n=>n*2','n=>n*n').replace('Verdoppeln','Quadrieren'))
+        h.submit('Erstelle ein interaktives Werkzeug namens Quadratbrett. Quadriere per Knopf den Eingabewert.',receiver,review,approve=[True])
+        other,=[x for x in tools() if x['id']!=first['id']]
+        lookup="async id=>transfer.revisionAdvice378(await transfer.revisionPlan378('legacy',id,17000))"
+        put(receipt,dict(same,offset=0))
+        assert not h.ev(lookup,other['id'])['anchorLessons']
+        put(receipt,same)
+        assert not h.ev(lookup,first['id'])['anchorLessons']
+        inverse=dict(before=a['after'],after=a['before'])
+        change=dict(before=a['after'],after='<body><span>Status bereit</span>')
+        task='Erweitere Werkzeug-ID '+other['id']+' um Status bereit, Legende und Fußzeile.'
+        row,calls=h.submit(task,lines(a,b,c,inverse),lines(change),approve=[True])
+        advice=calls[0][0]['development']['revisionAdvice']
+        assert advice['confirmedRevisions']==1 and 'Unveränderte Paare' in advice['anchorLessons'][0],advice
+        assert 'rückgängig' in calls[1][0]['repair'][0]['reason'] and job()['patch']['edits']==[a,b,c]
+        repair=lines(dict(repair='C1',edits=[change]))
+        row,calls=h.submit(resume,repair,approve=[True,False])
+        assert len(calls)==1 and calls[0][0]['repair'][0]['mode']=='replacement'
+        assert job()['patch']['edits']==[a,b,c] and other in tools()
+        row,calls=h.submit(resume,repair,review,approve=[True,True,True])
+        updated=h.ev("id=>T.Storage.get('tools',id)",other['id'])
+        expected=receiver
+        for edit in [a,b,c,change]:
+            expected=expected.replace(edit['before'],edit['after'])
+        assert updated['versions'][0]==other['versions'][0] and updated['versions'][1]['code']==expected
+        proof=job()['patchProof']['strategy']['attempts'][-1]['repairs'][0]
+        assert read(proof['composition']['id'])['alternative384']
+        values=h.ev("""async t=>{
+          const rows=[];
+          await core.revisionBatch(t,'square',[{input:{n:-8}},{input:{n:17}}],null,r=>{rows.push(r.result);return true;});
+          return rows;
+        }""",updated)
+        assert values==[64,289],values
+        print('Independent square tool: verified transfer vs corrupted receipt, reversal blocked, alternative declined then approved, holdouts OK')
+        repeated=dict(before='<body>',after='<body><b>Text</b><b>Text</b>')
+        noop=dict(before='<b>Text</b>',after='<b>Text</b>')
+        row,calls=h.submit('Erweitere Werkzeug-ID '+first['id']+' um zwei Beschriftungen.',lines(repeated,noop),lines(noop),approve=[True])
+        row,calls=h.submit(resume,lines(noop),lines(noop),approve=[True])
+        row,calls=h.submit(resume,lines(noop),approve=[True])
+        assert len(calls)==1 and calls[0][0]['repair'][0]['mode']=='disjoint' and 'pausiert' in row['t']
+        blocked=job()['patch']
+        assert blocked['edits']==[repeated] and blocked['conflicts379']['pending'][0]['failures384']==4
+        h.browser.close()
+        h.boot(path,app)
+        row,calls=h.submit(resume,approve=[True,False])
+        assert not calls and 'pausiert' in row['t'] and job()['patch']==blocked and second in tools()
+        print('Ambiguous identity refused, four unsuccessful repairs bounded across restart, no automatic retry OK')
+    finally:
+        h.browser.close()
+
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks):
+    for test in (inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,persistent_conflict):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
