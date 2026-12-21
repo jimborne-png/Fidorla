@@ -1275,9 +1275,81 @@ def method_names(path):
     finally:
         h.browser.close()
 
+def local_repair(path):
+    def lines(*items):
+        return '\n'.join([*map(json.dumps,items),'{"done":true}'])
+    def job():
+        return h.ev("async()=>(await T.Storage.get('memory','evidence75:legacy')).value")
+    def tools():
+        return h.ev("()=>T.Storage.all('tools')")
+    h.boot(path,src)
+    large=fixture.replace('</head>','<!--'+'Basis '*2300+'--></head>')
+    h.submit(holdout,large,review,approve=[True])
+    first,=tools()
+    a=dict(before='<body>',after='<body><span>Status</span>')
+    b=dict(before='<input type="number"',after='<label>Wert</label><input type="number"')
+    c=dict(before='</body>',after='<footer>Info</footer></body>')
+    d=dict(before='<span>Status</span>',after='<span>Status bereit</span>')
+    task='Erweitere Werkzeug-ID '+first['id']+' um Status bereit, Legende und Fußzeile.'
+    row,calls=h.submit(task,lines(a,b,c,d),lines(),approve=[True])
+    saved=job()
+    print('stalled',saved['stage'],len(calls))
+    assert saved['patch']['edits']==[a,b,c] and 'C1 Patchanker nur im Zwischenstand vorhanden.' in saved['stage']
+    h.browser.close()
+    h.boot(path,src)
+
+    assert job()==saved
+
+    row,calls=h.submit('Bauauftragsdiagnose')
+    assert 'Abschluss ohne angeforderte Reparatur' in row['t'] and '<span>' not in row['t']
+    assert 'Eindeutig in Änderung 1' in row['t'] and not calls and job()==saved
+    bad=json.loads(json.dumps(saved))
+    bad['patch']['edits'][0]['after']='changed'
+    put="j=>T.Storage.put('memory',{id:'evidence75:legacy',value:j})"
+    h.ev(put,bad)
+    row,calls=h.submit('Fidorla, rein lesende Selbstdiagnose zum Bauauftrag mit C1. Warum scheitert der Patchanker?')
+    assert not calls and 'nicht bestätigt' in row['t'] and job()==bad
+    h.ev(put,saved)
+    row,calls=h.submit('Bauauftrag fortsetzen',approve=[True,False])
+
+    assert not calls and job()['patch']==saved['patch'] and tools()==[first]
+    row,calls=h.submit('Bauauftrag fortsetzen',review,approve=[True,True,True])
+
+    assert len(calls)==1
+    second,=tools()
+    expected=large
+    for x in [a,b,c,d]:
+        expected=expected.replace(x['before'],x['after'])
+    assert second['versions'][0]==first['versions'][0] and second['versions'][1]['code']==expected
+    assert job()['id']==saved['id']
+    exercise()
+    print('Local repair same job and three saved edits, explicit C1 repair, exact candidate and real UI OK. Models simulated.')
+    h.browser.close()
+
+def chat_reference(path):
+    h.boot(path,src.replace('const EvidenceCycle300=','const EvidenceCycle300=window.cycle='))
+    h.ev("""async()=>{
+     window.selected=[{id:'C4639',role:'user',text:'Bauauftrag fortsetzen'},{id:'C4640',role:'assistant',text:'C1 Patchanker nur im Zwischenstand vorhanden.  Gesicherte Änderungen: 3. Nichts ausgeführt.'}];
+     const turns=Array(4638).fill(null).concat(selected.map(x=>({role:x.role,t:x.text,project:'legacy'})));
+     await T.Storage.put('memory',{id:'chat',value:{turns}});
+    }""")
+    for state in ['selected','stale','foreign','missing']:
+        term=''
+        if state=='stale':h.ev("()=>window.selected[0].text='stale'")
+        if state=='foreign':
+         h.ev("""async()=>{window.selected[0].text='Bauauftrag fortsetzen';let row=await T.Storage.get('memory','chat');row.value.turns[4638].project='other';await T.Storage.put('memory',row)}""")
+        if state=='missing':h.ev("()=>window.selected=[]")
+        h.queue[:]=[json.dumps(dict(actions=[dict(kind='chat',term='C4639')],reason='Lese die lokale Referenz für die Diagnose.')),json.dumps(dict(actions=[],reason='Keine weiteren Abfragen geplant.'))]
+        result=h.ev("""async term=>{const q='Warum scheitert der Bauauftrag mit C1? Nur lesen.'+term;return (await cycle.run(q,'legacy',new AbortController().signal,{currentUserMessage:q,selectedConversation:window.selected})).evidence}""",term)
+        print('Chat reference',state,result['observations'][0]['status'])
+        x=result['observations'][0]
+        if state!='selected':assert x['code']=='LOCAL_REFERENCE_INVALID'
+        else:assert x['status']=='returned' and x['data']['records'][0]['text']=='Bauauftrag fortsetzen'
+    h.browser.close()
+
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result):
+    for test in (inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors

@@ -13,6 +13,7 @@ const code=['Works221','Core210','SongRecall279','Experience217','FidorlaTaskMem
  section('function creativeText264','function creativeModel264')+
  section('async function askWithTaskMemory','return {ask:askWithTaskMemory')+
  section('function turnController()', 'function bindTrace()')+
+ section('function diagnosisIntent382(', 'async function diagnosis382(')+'const Forge={diagnosisIntent382};'+
  section('async function send(t,confirmed=false)','async function send210(')+
  'let busy=false,sending210=false,chatCapture274,attachment,mediaFile,refinement=null;const FidorlaAdaptiveFallback={has:()=>false};'+
  section('async function offerRefinement','function clearMedia')+
