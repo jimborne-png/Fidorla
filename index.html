@@ -8262,21 +8262,23 @@ function affirmative383(text,verb){
 function local383(raw,prior=null){
  const input=String(raw??'');
  if(!input||input.length>50000)return null;
- const split=input.match(/^([^\n]*?)(?::[ \t]?|\r?\n)([\s\S]*)$/u);
  const quote=/„([^“]*)“|“([^”]*)”|"([^"]*)"|»([^«]*)«|«([^»]*)»|‘([^’]*)’|'([^']*)'/gu;
  const spans=[];
- const masked=input.replace(quote,(...a)=>{spans.push(a.slice(1,7).find(v=>v!==undefined));return ' §'+(spans.length-1)+' ';});
+ const separator=input.replace(quote,m=>' '.repeat(m.length)).search(/:|\r?\n/u);
+ const split=separator<0?null:[null,input.slice(0,separator),input.slice(separator).replace(/^(?::[ \t]?|\r?\n)/u,'')];
+ const masked=input.replaceAll('§',' ').replace(quote,(...a)=>{spans.push(a.slice(1,7).find(v=>v!==undefined));return ' §'+(spans.length-1)+' ';});
  const count=/\b(?:zähl\p{L}*|wie\s*(?:oft|häufig|viele?\s+(?:treffer|vorkommen|mal))|anzahl|häufigkeit|vorkommen|suche\s+nach)\b/iu;
  const song=/\b(?:songs?|lied(?:er|es)?|songtext\w*|liedtext\w*|lyrics|songversion\w*|songfassung\w*|style[- ]?prompt)\b/iu;
  const reading=/\b(?:lies|lese|hol\w*|zeig\w*|gib|ruf\w*|finde|suche|öffne|wiederhole|abruf\w*|heraus\w*|ausgeben|aufrufen|raussuchen|wiedergeben)\b/iu;
- const writing=/(?<!\p{L})(?:änder\p{L}*|überarbeit\p{L}*|ersetz\p{L}*|ergänz\p{L}*|optimier\p{L}*|erstell\p{L}*|generier\p{L}*|produzier\p{L}*|schreib\p{L}*|verfass\p{L}*|reparier\p{L}*|entwickl\p{L}*|übersetz\p{L}*|lösch\p{L}*|korrigier\p{L}*|bearbeit\p{L}*|verbesser\p{L}*|speichere|komponier\p{L}*)\b/iu;
+ const writing=/(?<!\p{L})(?:mach(?:e|en)?|kürz\p{L}*|verlänger\p{L}*|neue\p{L}*\s+(?:version|fassung|refrain|strophe)|änder\p{L}*|überarbeit\p{L}*|ersetz\p{L}*|ergänz\p{L}*|optimier\p{L}*|erstell\p{L}*|generier\p{L}*|produzier\p{L}*|schreib\p{L}*|verfass\p{L}*|reparier\p{L}*|entwickl\p{L}*|übersetz\p{L}*|lösch\p{L}*|korrigier\p{L}*|bearbeit\p{L}*|verbesser\p{L}*|speichere|komponier\p{L}*)\b/iu;
  const q=masked.trim(),context=prior?.kind==='song-recall279'&&prior.read383;
  if(/\b(?:nicht|kein\w*|ohne)\s+(?:neu\s+)?(?:zu\s+)?(?:generieren|erstellen|überarbeiten)\b/iu.test(q)&&!reading.test(q)&&!count.test(q))return null;
  const follow=context&&/^(?:und|darin|dort|jetzt|zähl\w*|wie oft|wie häufig|nochmal|nun|noch|stattdessen|§)/iu.test(q)&&!/\b(?:themenwechsel|ander\w*|neue\w* aufgabe)\b/iu.test(q);
- const measure=count.test(q)||follow&&spans.length===1;
+ const implied=follow&&spans.length===1&&/^(?:(?:und|noch|jetzt|stattdessen|nun|auch)\s+)*§0\s*[?!.]*$/iu.test(q);
+ const measure=count.test(q)||implied;
  if(!measure&&!reading.test(q))return null;
  if(/\b(?:nicht|nie|keinesfalls)\s+(?:zählen|zähle|suchen|anzeigen|ausgeben|abrufen)\b/iu.test(q)&&!affirmative383(q,reading))return null;
- const plain=split&&measure&&count.test(split[1])&&!song.test(split[1])&&/\b(?:text|satz|zeichenfolge|absatz|passage|daten|protokoll|folge|string)\b|[„"“«»']/iu.test(split[1]);
+ const plain=split&&measure&&count.test(split[1])&&!song.test(split[1].replace(quote,''))&&/\b(?:text|satz|zeichenfolge|absatz|passage|daten|protokoll|folge|string)\b|[„"“«»']/iu.test(split[1]);
  if(plain&&spans.length&&split[1].match(quote)?.length===1&&!affirmative383(split[1],writing)){
   let text=split[2];const m=[...text.matchAll(quote)];
   if(m.length===1&&m[0][0]===text)text=m[0].slice(1).find(x=>x!==undefined);
@@ -8284,7 +8286,7 @@ function local383(raw,prior=null){
  }
  const ref=q.match(/\bchat[- ]?(?:eintrag|beitrag|id)\s*[:#]?\s*(\d{1,8})\b/iu);
  if(ref&&measure&&spans.length===1&&!affirmative383(q,writing))return {chatId:Number(ref[1]),needle:spans[0],overlap:overlap383(q)};
- if(!song.test(q)&&!follow){
+ if(!song.test(q)&&(!follow||spans.length>1)){
   if(measure&&spans.length===2&&/§0\s+(?:in|im (?:text|satz))\s+§1/iu.test(q)&&!affirmative383(q,writing))return {text:spans[1],needle:spans[0],overlap:overlap383(q)};
   return null;
  }
@@ -8296,16 +8298,16 @@ function local383(raw,prior=null){
  let titleIndex=position?Number(position[1]):-1;
  if(spans.length===2&&titleIndex===-1&&song.test(q))titleIndex=/§0\s+(?:im|in|aus|kommt|gibt)/iu.test(q)?1:0;
  if(spans.length===1&&measure&&/\b(?:wie oft|zähle|zeichenfolge|vorkommen|wort)\s*§0/iu.test(q))titleIndex=-1;
- const title=titleIndex>=0?spans[titleIndex].trim():null;
+ const title=titleIndex>=0?spans[titleIndex]?.trim():null;
  const values=spans.filter((_,i)=>i!==titleIndex);
  if(!measure&&(values.length||!title&&!/gespeichert|original|archiv|bibliothek/iu.test(q)))return null;
  if(title&&(!safe(title)||title.length>120))return {error:'Bitte einen eindeutigen Songtitel angeben.'};
- const field=/style[- ]?prompt/iu.test(q)?1:/\b(?:im titel|songtitel|nur den titel)\b/iu.test(q)?0:2;
+ const field=/style[- ]?prompt/iu.test(q)&&!/songtext|liedtext|lyrics/iu.test(q)?1:/\b(?:im titel|songtitel|nur den titel)\b/iu.test(q)?0:2;
  const emitSong=reading.test(q)&&!/\b(?:nur|ausschließlich)\s+(?:die )?(?:anzahl|treffer|zahl)\b/iu.test(q);
  const fields=/\b(?:nur |den |die )?(?:lyrics|songtext|liedtext|style[- ]?prompt)\b/iu.test(q)&&!(/titel/iu.test(q)&&/style/iu.test(q))?[field]:[0,1,2];
  const saved=/\b(?:gespeichert\w*|archiv\w*|bibliothek|speicher|original\w*)\b/iu.test(q);
  const next={title,fields:reading.test(q)&&/\b(?:song|lied)\b/iu.test(q)&&!/\bnur (?:den |die )?(?:songtext|lyrics|style|titel)/iu.test(q)?[0,1,2]:fields,field,stored:saved,latest:!!title,emitSong,measure,overlap:overlap383(q)};
- if(follow&&!title&&!/\b(?:aktuell\w*|letzt\w*|ausgewählt\w*)\b/iu.test(q))Object.assign(next,{bound:context.hash,title:context.title,stored:context.stored,field:/\b(?:lyrics|songtext|liedtext|style[- ]?prompt|titel)\b/iu.test(q)?field:context.field});
+ if(follow&&!title&&!song.test(q)&&!/\b(?:aktuell\w*|letzt\w*|ausgewählt\w*)\b/iu.test(q))Object.assign(next,{bound:context.hash,title:context.title,stored:context.stored,field:/\b(?:lyrics|songtext|liedtext|style[- ]?prompt|titel)\b/iu.test(q)?field:context.field});
  if(measure){
   if(!spans.length&&!/zeichenfolge|vorkommen|wie oft/iu.test(q))return null;
   next.needle=values.length===1?values[0]:null;

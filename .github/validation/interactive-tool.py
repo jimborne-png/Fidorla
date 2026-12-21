@@ -1364,7 +1364,9 @@ def adaptive_read(path):
         h.boot(path,page)
         row,calls=h.submit('Und wie oft kommt „ABA“ darin vor, auch überlappend?')
         assert '2 Treffer' in row['t'] and 'überlappend' in row['t'] and not calls,row['t']
-        for q,n in [('Und „ABA“?',1),('Zähle „.*“ im Text: a.*b.*c',2),('Zähle „🚀“ im Protokoll: 🚀abc🚀🚀',3),
+        assert not h.ev("()=>M.SongRecall279.local383('Jetzt erkläre mir das Wort „Regen“.',T.rows.at(-1))")
+        assert not h.ev("()=>M.SongRecall279.local383('Gib mir eine neue Fassung vom Song „Blue Lantern“.')")
+        for q,n in [('Und „ABA“?',1),('Zähle „:“ im Text: a:b:c',2),('Zähle „.*“ im Text: a.*b.*c',2),('Zähle „🚀“ im Protokoll: 🚀abc🚀🚀',3),
                     ('Wie oft kommt „[Chorus]“ im Song „Blue Lantern“ vor?',2)]:
             row,calls=h.submit(q)
             assert not calls and str(n)+' Treffer' in row['t'],row['t']
