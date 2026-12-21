@@ -2817,6 +2817,8 @@ const SelfCritiqueLoop=(()=>{
 function extract(raw){if(/^\s*REFUSED\b/i.test(raw))throw Error('Auftrag abgelehnt.');try{const j=JSON.parse(raw);if(j.allowed===false)throw Error('Auftrag abgelehnt.');if(typeof j.source==='string')return j.source}catch(e){if(e.message==='Auftrag abgelehnt.')throw e}return raw.replace(/^```(?:html)?\s*|\s*```$/gi,'').trim()}
 async function smoke(code,signal,request){signal?.throwIfAborted();const f=document.createElement('iframe'),id='qa74:'+crypto.randomUUID(),trace=[];f.setAttribute('sandbox','allow-scripts');f.style.cssText='position:fixed;left:-10000px;top:0;width:640px;height:480px;pointer-events:none';f.setAttribute('aria-hidden','true');const required=Development74.needsSelfTest(request),errors=[];let ready=false;const nonce=crypto.randomUUID();Tools.registerTest(f,id,trace);try{return await new Promise((resolve,reject)=>{let timer;const finish=(err)=>{clearTimeout(timer);window.removeEventListener('message',receive);signal?.removeEventListener('abort',abort);if(err)return reject(err);if(!ready)errors.push('Testfenster meldete keinen Start.');if(required&&!HostQA74.candidateVerified(trace))errors.push('Selbsttest hat keinen echten set/get/delete/get-Zyklus nachgewiesen.');if(trace.some(x=>x.error))errors.push('Host meldete: '+trace.filter(x=>x.error).map(x=>x.error).join('; ').slice(0,350));resolve(errors)};const abort=()=>finish(new DOMException('Gestoppt','AbortError'));function receive(e){if(e.source!==f.contentWindow||e.data?.channel!==nonce)return;if(e.data.kind==='ready')ready=true;if(e.data.kind==='error'&&errors.length<12)errors.push(String(e.data.message).slice(0,500))}window.addEventListener('message',receive);signal?.addEventListener('abort',abort,{once:true});const boot=`(()=>{const send=(kind,message)=>parent.postMessage({channel:${JSON.stringify(nonce)},kind,message},'*');window.addEventListener('error',e=>send('error',e.message||'Ressourcenfehler'),true);window.addEventListener('unhandledrejection',e=>send('error',String(e.reason)));window.addEventListener('load',()=>{send('ready','');${required?"setTimeout(()=>{const b=document.querySelector('[data-fidorla-selftest]');if(b)b.click();else send('error','Selbsttest-Schaltfläche fehlt');},200);":""}});})();`;f.srcdoc='<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; media-src data: blob:; connect-src \'none\'; form-action \'none\'; base-uri \'none\'; frame-src \'none\'"><script>'+boot+'<\/script>'+code;timer=setTimeout(()=>finish(),required?6500:3500);document.body.append(f)})}finally{f.remove();await Tools.unregisterTest(f);await Storage.remove('memory','toolkv:'+id)}}
 async function check(code,request,signal,onCandidate=null,capabilityTransport239=false,protect248=null,managedBuild=false,patchRepair=null,job=null){code=Vault.redact(extract(code));let host=null;if(Development74.needsStorage(request)){host=await HostQA74.run(signal);await Development74.event('Hosttest',request,host.checks.map(x=>x.label+': '+(x.ok?'OK':'FEHLER')).join('; '));}const repairs=Growth77.budget(request,code)===3500?1:2;for(let round=0;round<=repairs;round++){signal?.throwIfAborted();status('Qualitätsprüfung '+(round+1)+'/'+(repairs+1));if(protect248)code=await protect248(code);if(onCandidate&&code&&code.length<=200000)await onCandidate(code,'Prüfung läuft',[]);let errors=[],warnings=[],testCoverage='uncertain';if(!code||code.length>200000||!/<[a-z][a-z0-9-]*(?:\s|\/?>)/i.test(code)||/<html(?:\s|>)/i.test(code)&&!/<\/html\s*>/i.test(code)||/<script(?:\s|>)/i.test(code)&&!/<\/script\s*>/i.test(code))errors.push('Kein vollständiger HTML-Entwurf oder Größenlimit überschritten.');else{errors=Development74.staticIssues(code,request);
+// Review an unchanged first draft for task-specific feedback before repairing it.
+if(job?.target&&await sha256Text(code)===job.target.sourceHash)errors.push('Unveränderte Ausgangsversion. Die angeforderte Änderung fehlt.');
 if(job&&globalThis.acorn?.parse){
  const syntax=Hygiene232.scan(code).errors;
  if(syntax.length)errors.push('Statische Syntaxprüfung fehlgeschlagen: '+JSON.stringify(syntax.slice(0,4)));
@@ -3455,7 +3457,10 @@ if(job?.target&&q.state!=='Vertrag und Sollwerttests bestanden'){
  const repeated=job.failure?.reason===failure.reason;
  await checkpoint(code,'Vertragsprüfung offen',[q.reason||'Regressionsprüfung offen']);
  Object.assign(job,await Evidence75.updateBuild(job,{failure}));
- if((conflict||failure.repairable)&&!resumeId&&!repeated&&!job.repairBase){
+ // A conflict with replayed baseline oracles requires a separate, explicit
+ // resumption. Never treat new expectations as a substitute for the old ones.
+ const runtimeRepair=failure.repairable&&!q.tests.some(x=>x.regression&&!x.ok);
+ if((conflict||runtimeRepair)&&!resumeId&&!repeated&&!job.repairBase){
   await Quality227.resume(draftId,signal,job,old);
   return Storage.get('tools',old.id);
  }
@@ -3518,7 +3523,7 @@ async function preserve(){
 }
 // The interactive build owns its draft, review and isolated contract tests.
  // Do not start a second editorial code task per generation or length retry.
- const generation=interactive?{tool380:java?null:ToolRecovery380.route(job,'generation',source(old),false,()=>partial),auditBounded:true,compactOnLength:true,qualityAux:true,stream:true,chunk:value=>{partial=value}}:{qualityStudio:'code'};
+ const generation=interactive?{tool380:java?null:ToolRecovery380.route(job,'generation','',false,()=>partial),auditBounded:true,compactOnLength:true,qualityAux:true,stream:true,chunk:value=>{partial=value}}:{qualityStudio:'code'};
 try{
  if(resume){
   if(revisionNote&&target){
