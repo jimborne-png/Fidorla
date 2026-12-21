@@ -617,6 +617,79 @@ def open_work(path):
     finally:
         h.browser.close()
 
+def dependent_repair(path):
+    # Provider replies are simulated. The router, Chromium profile, transactions,
+    # clocks, SHA-256 checks and the isolated tool host run normally.
+    h.boot(path,src)
+    try:
+        def lines(*items):
+            return '\n'.join([*map(json.dumps,items),'{"done":true}'])
+        def job():
+            return h.ev("async()=>(await T.Storage.get('memory','evidence75:legacy')).value")
+        def tools():
+            return h.ev("()=>T.Storage.all('tools')")
+        def read(key):
+            return h.ev("async key=>(await T.Storage.get('memory',key)).value",key)
+        def put(key,value):
+            h.ev("([id,value])=>T.Storage.put('memory',{id,value})",[key,value])
+        large=fixture.replace('</head>','<!--'+'Basis '*2300+'--></head>')
+        h.submit(holdout,large,review,approve=[True])
+        first,=tools()
+        status=dict(before='<body>',after='<body><span>Status</span>')
+        label=dict(before='<input type="number"',after='<label>Wert</label><input type="number"')
+        footer=dict(before='</body>',after='<footer>Info</footer></body>')
+        dependent=dict(before='<footer>Info</footer></body></html>',after='<footer>Hinweis</footer></body></html>')
+        saved=[footer,status,label] # submitted order differs from source order
+        task='Erweitere Werkzeug-ID '+first['id']+' um Status, Legende und Fußzeile Hinweis.'
+        resume='Bauauftrag fortsetzen'
+        row,calls=h.submit(task,lines(*saved,dependent),lines(dependent),approve=[True])
+        state=job()
+        assert len(calls)==2 and tools()==[first] and state['patch']['edits']==saved,row['t'][:450]
+        target,=state['patch']['conflicts379']['pending']
+        assert target['code']=='intermediate' and target['ref']=='C1'
+        assert state['patch']['conflicts379']['delivery380']['detail']=='reference'
+        proposed,=calls[1][0]['repair']
+        confirm=proposed['confirmation']
+        assert proposed['proposal']==dependent and confirm['repair']=='C1' and len(confirm['confirm'])==64
+        h.browser.close()
+        h.boot(path,src)
+        assert job()==state
+        event=read(target['firstEvent'])
+        put(target['firstEvent'],dict(event,after='changed'))
+        row,calls=h.submit(resume,approve=[True])
+        assert not calls and 'Konfliktbeleg' in str(row) and tools()==[first],row['t'][:450]
+        put(target['firstEvent'],event)
+        row,calls=h.submit(resume,lines(dict(confirm,repair='C2')),lines(dict(confirm,confirm='0'*64)),approve=[True])
+        assert len(calls)==2 and job()['patch']['edits']==saved and tools()==[first]
+        assert job()['patch']['conflicts379']['delivery380']['detail']=='confirmation'
+        row,calls=h.submit(resume,lines(),lines(confirm),review,approve=[True,True])
+        assert len(calls)==3 and calls[1][0]['repair'][0]['confirmation']==confirm and calls[1][0]['edits']==saved
+        result,=tools()
+        expected=large
+        for edit in [*saved,dependent]:
+            expected=expected.replace(edit['before'],edit['after'])
+        assert job()['id']==state['id'] and result['active']==1 and result['versions'][0]==first['versions'][0]
+        assert result['versions'][1]['code']==expected
+        proof,=job()['patchProof']['strategy']['attempts'][-1]['repairs']
+        joined=read(proof['composition']['id'])
+        assert joined['parent']==footer and joined['priorHash']==state['patch']['hash']
+        assert joined['proposed']['after']=='<footer>Hinweis</footer></body>'
+        exercise()
+        print('Three preserved edits, intermediate C1, invalid envelope, restart, tampered journal, wrong ref/token, exact composition and original UI OK')
+        # Ambiguous matches and edits spanning the output of two blocks cannot be composed.
+        a=dict(before='<body>',after='<body><b>Text</b><b>Text</b>')
+        b=dict(before='<span>Status</span>',after='<em>Bereit</em>')
+        repeated=dict(before='<b>Text</b>',after='<b>Mehr</b>')
+        boundary=dict(before='</b><em>',after='</b> <em>')
+        row,calls=h.submit('Erweitere Werkzeug-ID '+first['id']+' um Text und Status Bereit.',
+                           lines(a,b,repeated,boundary),lines(confirm),approve=[True])
+        assert len(calls)==2 and tools()==[result] and job()['patch']['edits']==[a,b],row['t'][:450]
+        assert len(calls[1][0]['repair'])==2 and all('proposal' not in x and x['hint'].startswith('Kein sicherer Einzelblock') for x in calls[1][0]['repair'])
+        assert len(job()['patch']['conflicts379']['pending'])==2
+        print('Ambiguous and cross-block intermediate anchors refused, foreign confirmation ignored OK')
+    finally:
+        h.browser.close()
+
 def review_recovery(path):
     h.boot(path,src)
     try:
@@ -1204,7 +1277,7 @@ def method_names(path):
 
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result):
+    for test in (inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
