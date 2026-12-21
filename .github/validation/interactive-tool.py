@@ -1547,9 +1547,44 @@ def persistent_conflict(path):
     finally:
         h.browser.close()
 
+def planning_recovery(path):
+    h.boot(path,src.replace('const Learning306=','window.ow=OpenWork305;window.router385=Router;const Learning306='))
+    try:
+        # Intercepted provider responses, real transport policy and validators.
+        start=len(h.posts)
+        h.queue[:]=['{"intent":"UNSUPPORTED_ACTION"}','{"intent":"CHAT","answer":"Welches Ziel?"}']
+        reply=h.ev("""async()=>router385.ask('Nur CHAT zulässig.',JSON.stringify({task:'Ziel klären'}),600,
+          {json:true,maxPosts:2,contractRecovery208:true,retryValidationAcrossModels:true,
+           validate:v=>v.intent==='CHAT',validationReason:()=> 'PLAN_UNKNOWN_INTENT'})""")
+        assert 'Welches Ziel' in reply and len(h.posts)-start==2 and h.posts[-2][2]!=h.posts[-1][2]
+        q='Analysiere rein lesend die vorhandenen Werkzeuge.\nPrüfe die Liste ohne Ausführung.'
+        start=len(h.posts)
+        h.queue[:]=[413,503,json.dumps(dict(criteria=['nur eine'],strategy='unvollständig')),
+                    json.dumps(dict(criteria=dict(S2='Liste prüfen',S1='Werkzeuge lesen'),strategy='Bestand lesen'))]
+        res=h.ev("""async q=>{
+         const ask=async (prompt,packet,budget,opts)=>{
+           if(opts.planTransport142)return router385.ask(prompt,packet,budget,opts);
+           const data=JSON.parse(packet);
+           if(!data.observations.length)return JSON.stringify({action:'call',toolId:'host:tools',method:'list',input:{},reason:'Register lesen'});
+           return JSON.stringify({action:'finish',answer:'Register gelesen',lesson:null,requirements:data.plan.requirements.map(x=>({id:x.id,status:'supported',evidence:[data.observations[0].evidenceId],note:'Bestand'}))});
+         };
+         const answer=await ow.run(q,'legacy',new AbortController().signal,{ask,ready:()=>true});
+         const r=(await T.Storage.all('memory')).find(r=>r.id.startsWith('open-work305:legacy:')).value;
+         return {plan:r.plan,state:r.state,answer:answer.slice(0,320)};
+        }""",q)
+        calls=h.posts[start:]
+        assert len(calls)==4 and res['plan'],(res,len(calls))
+        assert len(json.dumps(calls[1][0]))<len(json.dumps(calls[0][0])) and calls[1][2]!=calls[2][2]
+        assert all(c[0]['currentUserMessage']==q and c[0]['originalSections']==calls[0][0]['originalSections'] for c in calls)
+        assert [x['criterion'] for x in res['plan']['requirements']]==['Werkzeuge lesen','Liste prüfen']
+        assert [x['quote'] for x in res['plan']['requirements']]==q.splitlines()
+        print('Router unknown intent, HTTP 413 reduction, 503 model switch, positional recovery by exact section ID OK (intercepted models)')
+    finally:
+        h.browser.close()
+
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,persistent_conflict):
+    for test in (inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,persistent_conflict):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
