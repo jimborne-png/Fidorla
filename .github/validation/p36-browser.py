@@ -106,12 +106,14 @@ with sync_playwright() as pw,tempfile.TemporaryDirectory() as path:
     h.submit('Kontextdiagnose')
     start=len(h.posts)
     h.loc('#prompt').fill('Prüfe 17 plus 12 rechnerisch und programmatisch durch tatsächliche Werkzeugausführung.')
-    h.queue[:]=['{"answer":"29","expected":29}','{"intent":"UNSUPPORTED_ACTION"}']
+    h.queue[:]=['{"answer":"29","expected":29}','{"intent":"UNSUPPORTED_ACTION"}','{"intent":"CHAT","answer":"Welche Methode?"}']
     h.loc('#send').click()
     h.wait('!T.busy')
     logs=h.ev("async()=>(await T.Storage.get('memory','core210:routerLog')).value")
     print('Plan',len(h.posts)-start,str(logs[-1].get('rejections')),h.loc('#messages').inner_text()[-190:])
-    assert len(h.posts)-start==2 and 'PLAN_UNKNOWN_INTENT' in str(logs[-1].get('rejections'))
+    assert not h.queue and len(h.posts)-start==3 and h.posts[-2][2]!=h.posts[-1][2]
+    assert 'Keine bestätigte Werkzeugrückgabe' in h.loc('#messages').inner_text()[-360:]
+    assert 'PLAN_UNKNOWN_INTENT' in str(logs[-1].get('rejections'))
     row,c=h.submit('Wie geht es dir?', 'Sehr gut, danke!')
     assert len(c)==1 and 'Sehr gut' in row['t']
     assert not h.errors,h.errors
