@@ -622,3 +622,22 @@ test('P39 correction selects Queen without the pending tempo of Cold',async()=>{
  assert.ok(tasks.some(x=>x.phase==='paused'&&x.source39.snapshot.requestId==='old'));
  assert.ok(tasks.some(x=>x.phase==='completed'&&x.checkpoint.tests[0].passed&&x.binding.requestId===plan.requestId));
 });
+
+test('Conversation transformation uses the current project text and honors a local-only restriction before any model call',async()=>{
+ const verse='The river runs beneath a bridge.\nA paper boat sails out of sight.';
+ const t='Verwandle diese Fabel in einen neuen Song mit dem Titel „Paper Boat“.';
+ for(const local of [false,true]){
+  const f=fixture();
+  f.chat.push({role:'user',text:'Schreibe eine Fabel.',project:'p'},{role:'assistant',text:verse,project:'p'});
+  await f.send(t+(local?' Nur lokal, keine Modellübertragung.':''));
+  if(local){
+   assert.equal(f.calls.length,0);
+   assert.equal(f.active().workId,cold);
+   assert.match(f.answers.join(' '),/lokal|übertragung/iu);
+  }else{
+   assert.equal(f.calls[0]?.work?.sourceText,verse,JSON.stringify(f.answers).slice(0,320));
+   assert.ok(!JSON.stringify(f.calls[0]).includes(cold));
+   assert.notEqual(f.active().workId,cold);
+  }
+ }
+});

@@ -17192,10 +17192,10 @@ const gates={...(pol.revisionComparison?{verifiedRevisionSourceReads:!!prepared|
 if(audit229)gates.toolAuditCoverageVerified=audit229.missing.length===0;
 if(pol.localMethods385){
  const cited=new Set(requirements.flatMap(r=>r.evidence));
- const real=obs.filter(o=>o.status==='returned'&&o.dataIncluded&&o.requestId===o.evidenceId&&
-  cited.has(o.evidenceId)&&localReceipt293(o,obs)&&o.journal385?.id&&!o.reusedFrom&&Chain222.productiveOutcome290(o.data).kind!=='negative');
- gates.confirmedLocalUse=real.length>0;
-
+ const explicitTool=/\b(?:eigene\p{L}*|installierte\p{L}*)\s+(?:lokale\p{L}*\s+)?(?:werkzeug\p{L}*|tools?)\b|\b(?:werkzeug|tool)[- ]?id\b/iu.test(originalRequest);
+ gates.confirmedLocalUse=obs.some(o=>o.origin==='model-call'&&o.status==='returned'&&o.dataIncluded&&o.requestId===o.evidenceId&&
+  cited.has(o.evidenceId)&&o.journal385?.id&&!o.reusedFrom&&Chain222.productiveOutcome290(o.data).kind!=='negative'&&
+  (localReceipt293(o,obs)||!explicitTool&&o.toolId==='host:text'&&readMethods['host:text'].includes(o.method)));
 }
 if(pol.freshReference){gates.freshTestReadBack=obs.some(x=>x.origin==='model-call'&&!x.reusedFrom&&x.status==='returned'&&x.testReadbackVerified===true);gates.freshArchitectureComparison=false;}
 if(artifactScope188)gates.syntheticRevisionArtifactsVerified=!artifactIssue188;
@@ -17684,7 +17684,10 @@ r=await Standard223.dispatch(live.id,a.method,a.input,signal,live);guard();
 if(typeof r.id!=='string'||!r.id||r.toolId!==a.toolId||r.method!==a.method||r.version!==m.data.version||r.sourceHash!==m.data.sourceHash||r.inputHash!==await hash(JSON.stringify(a.input))||!own(r,'result'))throw Error('Lokale Rückgabe nicht eindeutig gebunden.');
 o.toolUse293=true;o.toolVersion=r.version;o.toolSourceHash=r.sourceHash;o.toolInputHash=r.inputHash;
 }else{
-r=await invoke(a.toolId,a.method,a.input,signal,a.toolId==='host:memory'&&scopedMemory.has(a.method)?p:null);guard();
+if(pol.localMethods385&&a.toolId==='host:text'&&!await Modal.confirm('Lokale Textmessung für diesen Auftrag ausführen?',{details:JSON.stringify(a.input),signal})){
+ guard();o.status='blocked';o.declined385=true;o.reason='Lokale Messung nicht freigegeben.';rec.observations.push(o);return o;
+}
+guard();r=await invoke(a.toolId,a.method,a.input,signal,a.toolId==='host:memory'&&scopedMemory.has(a.method)?p:null);guard();
 if(!receiptOK(r,a))throw Error('Host-Rückgabeidentität oder Effekt nicht bestätigt');
 }guard();
 o.requestId=r.requestId||r.id;o.evidenceId=o.requestId;o.status='returned';
@@ -17706,7 +17709,7 @@ if(a.toolId==='host:registry'&&a.method==='list'){caps=catalog(data,pol,sourceRe
  methodIndex385=AdaptiveMethod311.relevant385(data.filter(x=>targets.has(x.id)),input);
  data={capabilities:caps,registeredToolCount:targets.size};}
 const serialized=JSON.stringify(data);
-if(o.toolUse293&&typeof serialized==='string'&&serialized.length<=16000&&safeJSON(data,16000)){
+if((o.toolUse293||pol.localMethods385&&o.toolId==='host:text')&&typeof serialized==='string'&&serialized.length<=16000&&safeJSON(data,16000)){
  const proof=await EvidenceJournal327.saveExecution(p,input,runId385,r,signal);guard();
  o.journal385={id:proof.id,hash:proof.sha256};
  const outcome=Chain222.productiveOutcome290(data);
@@ -17718,7 +17721,9 @@ if(o.toolUse293&&typeof serialized==='string'&&serialized.length<=16000&&safeJSO
  const approved=await Modal.confirm('Werkzeugrückgabe für diesen Arbeitsauftrag an das Textmodell übertragen?',{details:serialized,signal});guard();
  if(e)e.share=approved?'Einzelfreigabe':'verweigert';
  if(!approved){o.status='blocked';o.declined385=true;o.reason='Werkzeugrückgabe bleibt lokal.';rec.observations.push(o);return o}
- await ExperienceTransfer296.history383(p,{kind:'used',method:a.method,taskHash:requestHash,id:proof.id,hash:proof.sha256,sourceHash:r.sourceHash}).catch(()=>{o.indexUnavailable385=true});guard();
+ if(o.toolUse293){
+  await ExperienceTransfer296.history383(p,{kind:'used',method:a.method,taskHash:requestHash,id:proof.id,hash:proof.sha256,sourceHash:r.sourceHash}).catch(()=>{o.indexUnavailable385=true});guard();
+ }
 }
 if(typeof serialized==='string'&&serialized.length<=16000&&safeJSON(data,16000)){o.data=data;o.dataIncluded=true;o.resultHash=await hash(serialized);guard();}
 else{o.reason='Rückgabeinhalt nicht an Modell übergeben (Datenschutz oder Größenlimit).';}
@@ -17829,7 +17834,7 @@ if(pol.localMethods385){
  if(localOnly||!modelReady259||!await Modal.confirm('Auftrag und begrenztes Methodenregister zur Planung an das Textmodell senden? Lokale Ausführung und Rückgaben werden separat freigegeben.',{signal,details:input})){
   guard();
   return 'Planung bleibt lokal. Keine Übertragung oder Ausführung. Verfügbare Methoden im aktuellen Register:\n'+
-   (methodIndex385.slice(0,8).map(x=>x.name+' · '+x.id+' · '+targets.get(x.id).methods.join(', ')).join('\n')||'Keine registrierte lokale Methode.')+
+   [...caps.filter(x=>x.id==='host:text').map(x=>x.name+' · '+x.id+' · '+x.methods.join(', ')),...methodIndex385.slice(0,8).map(x=>x.name+' · '+x.id+' · '+targets.get(x.id).methods.join(', '))].join('\n')+
    '\nDirektaufruf nach Freigabe über „Werkzeugaufruf: ID Methode JSON“. Für eine Modellplanung den Auftrag mit erlaubter Übertragung erneut stellen.';
  }
  guard();

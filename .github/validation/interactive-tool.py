@@ -1583,6 +1583,8 @@ def planning_recovery(path):
         h.browser.close()
 
 def method_continuation(path):
+    import hashlib, secrets
+    n=11+secrets.randbelow(27)
     # Simulate decisions only. Real approval buttons, tools, contracts,
     # receipts, hashes, local storage and result binding in Chromium.
     app=src.replace('const Learning306=','window.ow=OpenWork305;window.transfer385=ExperienceTransfer296;const Learning306=')
@@ -1600,7 +1602,7 @@ def method_continuation(path):
             return h.ev("name=>T.Storage.all('tools').then(rows=>rows.find(x=>x.name===name)||rows.find(x=>x.versions[0].code.includes('<title>'+name+'</title>')))",name)
         other=new_tool('Quadratbrett','square','Quadrat bilden','n=>n*n','integer',9,49)
         negative=new_tool('Grenzwert','bounded','Verdoppeln bis zehn','n=>n>10?"unsupported":String(2*n)','string','6','14')
-        q='Kombiniere vorhandene lokale Methoden. Verdopple den Eingabewert 13.\nBerechne danach das Quadrat des Ergebnisses.'
+        q=f'Kombiniere vorhandene lokale Methoden. Verdopple den Eingabewert {n}.\nBerechne danach das Quadrat des Ergebnisses.'
         assert h.ev('q=>ow.intent(q)',q)
         assert h.ev("()=>ow.policy('Verwende keine lokalen Werkzeuge. Nur beschreiben.').noExec")
         row,calls=h.submit(q+' Nur lokal, ohne Modellübertragung.')
@@ -1613,14 +1615,14 @@ def method_continuation(path):
            const d=JSON.parse(raw),i=packets.length;packets.push(d);
            const call=(toolId,method,input)=>({action:'call',toolId,method,input,reason:'Konkrete Methode nutzen'});
            const read=toolId=>call('host:tools','inspect_source',{toolId});
-           const [bad,a,b]=ids;
+           const [bad,a,b,inputValue]=ids;
            const hits=(d.observations||[]).filter(o=>o.toolUse293&&o.status==='returned');
            let action;
            if(!i)action={criteria:d.originalSections.map(s=>'Ergebnis belegen'),strategy:'Ermitteln und weiterverarbeiten'};
            else if(i===1)action=read(bad);
-           else if(i===2)action=call(bad,'bounded',{n:13});
+           else if(i===2)action=call(bad,'bounded',{n:inputValue});
            else if(i===3)action=read(a);
-           else if(i===4)action=call(a,'double',{n:13});
+           else if(i===4)action=call(a,'double',{n:inputValue});
            else if(i===5)action=read(b);
            else if(i===6)action=call(b,'square',{n:{fromEvidence:'invented'}});
            else if(i===7)action=call(b,'square',{n:{fromEvidence:hits[0].evidenceId}});
@@ -1629,19 +1631,20 @@ def method_continuation(path):
            if(!opts.validate(action))throw Error(opts.validationReason()+' step '+i);
            return JSON.stringify(action);
           };
-        }""",[negative['id'],first['id'],other['id']])
+        }""",[negative['id'],first['id'],other['id'],n])
         row,calls=h.submit(q,approve=[True]*6)
         rec=h.ev("async()=>(await T.Storage.all('memory')).filter(r=>r.id.startsWith('open-work305:legacy:')).map(r=>r.value).sort((a,b)=>b.time-a.time)[0]")
         uses=[o for o in rec['observations'] if o.get('toolUse293')]
         assert not calls and len(uses)==3 and uses[0]['negative385'] and 'data' not in uses[0],str(uses)[:420]
-        assert [o['data'] for o in uses[1:]]==[26,676] and uses[-1]['input']==dict(n=26)
+        assert [o['data'] for o in uses[1:]]==[2*n,(2*n)**2] and uses[-1]['input']==dict(n=2*n)
         assert uses[-1]['inputs385'][0]['evidenceId']==uses[1]['evidenceId']
         assert any('Quellwert fehlt' in (o.get('reason') or '') for o in rec['observations'])
-        assert uses[-1]['inputs385'][0]['hash']==uses[1]['resultHash']
+        assert uses[-1]['inputs385'][0]['hash']==uses[1]['resultHash']==hashlib.sha256(str(2*n).encode()).hexdigest()
+        assert uses[-1]['toolInputHash']==hashlib.sha256(json.dumps({'n':2*n},separators=(',',':')).encode()).hexdigest()
         assert rec['result']['gates']['confirmedLocalUse'] and rec['state']=='model-supported-with-host-evidence',str(rec['result'])[:440]
         assert not rec['result']['domainCompletionVerified']
         assert h.ev("()=>packets[0].methodHints.some(h=>h.method==='double'&&h.fields.includes('n'))")
-        print('Negative method kept local, real registered alternative 13 -> 26 -> 676, forged reference blocked, six approvals and local refusal OK')
+        print(f'Negative method kept local, real registered alternative {n} -> {2*n} -> {(2*n)**2}, forged reference blocked, six approvals and local refusal OK')
         h.browser.close()
         h.boot(path,app)
         advice=h.ev("()=>transfer385.advice383('legacy','Neuer Rechenauftrag','square')")
@@ -1737,9 +1740,39 @@ def catalog_selection(path):
     finally:
         h.browser.close()
 
+def single_local(path):
+    app=src.replace('const Learning306=','window.ow=OpenWork305;const Learning306=')
+    app=app.replace('OpenWork305.run(t,p,ctl.signal)','OpenWork305.run(t,p,ctl.signal,{ask:window.singleStep,ready:()=>true,model:()=>"simulated"})')
+    h.boot(path,app)
+    try:
+        for q in ['Wie könntest du deine Architektur verbessern?', 'Das finde ich gut. Welche weiteren Möglichkeiten siehst du, deine Fähigkeiten kreativ weiterzuentwickeln?']:
+            row,calls=h.submit(q,'Simulierter Dialog.')
+            assert len(calls)==1 and calls[0][0]['currentUserMessage']==q and 'Simulierter Dialog.' in row['t']
+        row,calls=h.submit('Welche Verbesserungen empfiehlst du aus dem lokalen Bestand?')
+        assert not calls and 'Lokale Grundlage' in row['t']
+        print('Two conversational requests and explicit inventory routed through send OK')
+        q='Nutze vorhandene lokale Methoden für die Messung. Bestimme die Wortzahl von Wind am See und nenne danach auch die Buchstabenzahl.'
+        assert h.ev('q=>ow.intent(q)',q)
+        h.ev("""()=>{window.steps=0;window.singleStep=async(prompt,raw)=>{
+          const d=JSON.parse(raw);
+          if(!steps++)return JSON.stringify({criteria:d.originalSections.map(s=>'Messwerte belegen'),strategy:'Direkte Messung'});
+          const o=d.observations.find(o=>o.toolId==='host:text'&&o.status==='returned');
+          if(!o)return JSON.stringify({action:'call',toolId:'host:text',method:'count',input:{text:'Wind am See'},reason:'Beide Messwerte'});
+          return JSON.stringify({action:'finish',answer:JSON.stringify(o.data),lesson:null,
+           requirements:d.plan.requirements.map(x=>({id:x.id,status:'supported',evidence:[o.evidenceId],note:'Gemessen'}))});
+        }}""")
+        row,calls=h.submit(q,approve=[True]*3)
+        rec=h.ev("async()=>(await T.Storage.all('memory')).find(r=>r.id.startsWith('open-work305:legacy:')).value")
+        o,=[o for o in rec['observations'] if o['origin']=='model-call' and o['status']=='returned']
+        assert not calls and o['data']['words']==3 and o['data']['letters']==9 and rec['result']['gates']['confirmedLocalUse'],str(rec['result'])[:450]
+        assert h.ev('steps')==3 and not rec['result']['domainCompletionVerified']
+        print('One host measurement covers both requested metrics, no compulsory chain or extra planning')
+    finally:
+        h.browser.close()
+
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,persistent_conflict):
+    for test in (inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,persistent_conflict):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
