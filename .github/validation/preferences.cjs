@@ -7,7 +7,7 @@ function slice(start,end){
  assert.ok(a>=0&&b>a,start);
  return html.slice(a,b);
 }
-const source=['Memory233','Experience217','ExperienceTransfer296','SongRecall279'].map(k=>slice('const '+k+'=(()=>{','\n})();')+'\n})();\n').join('')+
+const source='const '+slice('AdaptiveMethod311=(()=>{','\n})();')+'\n})();\n'+['Context211','ActionFirst238','Memory233','Experience217','ExperienceTransfer296','SongRecall279'].map(k=>slice('const '+k+'=(()=>{','\n})();')+'\n})();\n').join('')+
  'const '+slice('Chain222=(()=>{','\nfunction studioExecutionAllowed313')+
  '\nreturn {Chain222,Experience217,ExperienceTransfer296}';
 const current='Überprüfe meine aktuell gespeicherten kreativen Nutzerpräferenzen.';
@@ -18,7 +18,7 @@ function fixture(){
  const db=new Map(),reads=[],calls=[],consents=[];
  let project='p';
  const env={FidorlaProjects:{id:()=>project},Vault:{redact:String},isNonSensitiveWorkText:t=>!String(t).includes('SECRET'),Growth77:{lessons:()=>[]},
-  TransferTask297:{intent:()=>false,compoundAssessment:()=>false},ActionFirst238:{isReadOnly:()=>false},
+  TransferTask297:{intent:()=>false,compoundAssessment:()=>false},
   assertProjectActive265:()=>{},Standard223:{equal:(a,b)=>JSON.stringify(a)===JSON.stringify(b)},
   WorkContinuity293:{episode296:async row=>row.episode},
   Storage:{all:async()=>[...db.values()],get:async(_,id)=>{reads.push(id);return db.get(id)}},

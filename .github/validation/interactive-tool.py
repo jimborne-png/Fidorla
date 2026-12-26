@@ -1597,16 +1597,16 @@ def method_continuation(path):
             page=(fixture.replace(json.dumps(contract),json.dumps(spec)).replace('Farbklang',name)
                   .replace('double',key).replace('n=>n*2',implementation).replace('Verdoppeln',desc))
             h.submit('Erstelle ein interaktives Werkzeug namens '+name+'. '+desc+' per Knopf.',page,review,approve=[True])
-            return h.ev("name=>T.Storage.all('tools').then(rows=>rows.find(x=>x.name===name)||rows.find(x=>x.versions[0].code.includes('<title>'+name+'</title>'))",name)
+            return h.ev("name=>T.Storage.all('tools').then(rows=>rows.find(x=>x.name===name)||rows.find(x=>x.versions[0].code.includes('<title>'+name+'</title>')))",name)
         other=new_tool('Quadratbrett','square','Quadrat bilden','n=>n*n','integer',9,49)
         negative=new_tool('Grenzwert','bounded','Verdoppeln bis zehn','n=>n>10?"unsupported":String(2*n)','string','6','14')
         q='Kombiniere vorhandene lokale Methoden. Verdopple den Eingabewert 13.\nBerechne danach das Quadrat des Ergebnisses.'
         assert h.ev('q=>ow.intent(q)',q)
         assert h.ev("()=>ow.policy('Verwende keine lokalen Werkzeuge. Nur beschreiben.').noExec")
         row,calls=h.submit(q+' Nur lokal, ohne Modellübertragung.')
-        assert not calls and 'Direktaufruf' in row['t'],row['t'][:280]
+        assert not calls and 'Direktaufruf' in h.loc('#messages').inner_text(),h.loc('#messages').inner_text()[-620:]
         row,calls=h.submit(q,approve=[False])
-        assert not calls and 'Keine Übertragung' in row['t'],row['t'][:240]
+        assert not calls and 'Keine Übertragung' in h.loc('#messages').inner_text(),h.loc('#messages').inner_text()[-620:]
         h.ev("""ids=>{
           window.packets=[];
           window.decide385=async (prompt,raw,budget,opts)=>{
@@ -1637,7 +1637,8 @@ def method_continuation(path):
         assert [o['data'] for o in uses[1:]]==[26,676] and uses[-1]['input']==dict(n=26)
         assert uses[-1]['inputs385'][0]['evidenceId']==uses[1]['evidenceId']
         assert any('Quellwert fehlt' in (o.get('reason') or '') for o in rec['observations'])
-        assert rec['result']['gates']['boundContinuation'] and rec['state']=='model-supported-with-host-evidence',str(rec['result'])[:440]
+        assert uses[-1]['inputs385'][0]['hash']==uses[1]['resultHash']
+        assert rec['result']['gates']['confirmedLocalUse'] and rec['state']=='model-supported-with-host-evidence',str(rec['result'])[:440]
         assert not rec['result']['domainCompletionVerified']
         assert h.ev("()=>packets[0].methodHints.some(h=>h.method==='double'&&h.fields.includes('n'))")
         print('Negative method kept local, real registered alternative 13 -> 26 -> 676, forged reference blocked, six approvals and local refusal OK')

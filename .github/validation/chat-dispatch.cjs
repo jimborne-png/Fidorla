@@ -65,6 +65,13 @@ const rows=[],report={schema:'fidorla-chat-dispatch-tests-1',scope:'Actual extra
   const capEnv={};vm.createContext(capEnv);
   vm.runInContext(s.main.code.slice(capNode.start,capNode.end)+'\nthis.actionFirst=ActionFirst238;',capEnv,{timeout:5000});
   vm.runInContext(extract('Source234','capabilityIntent272'),capEnv,{timeout:5000});for(const n of ['ownCoreRequest','command'])vm.runInContext(extract('Source234',n),capEnv,{timeout:5000});
+  for(const clause of ['Entwickle kein neues Werkzeug.', 'Ohne ein neues Werkzeug zu bauen.', 'Verwende nur vorhandene Werkzeuge.', 'Keine Änderungen.', 'Keine Werkzeugentwicklung.']){
+    await check('Development veto · '+clause,()=>{
+      const q='Entwickle deine eigenen Fähigkeiten praktisch weiter. '+clause;
+      return capEnv.actionFirst.noNew(q)&&!capEnv.command(q)&&!capEnv.command('Systementwurf: '+q)&&!capEnv.command('GitHub-Patch: '+q)&&!capEnv.capabilityIntent272(q);
+    });
+  }
+  await check('Quoted prohibition is data',()=>!capEnv.actionFirst.noNew('Erstelle ein Werkzeug mit dem Text „Kein Neubau“.'));
   const capabilityCases=[["Exact delegated development request","Fidorla, stelle dir vor, du könntest ab heute selbst entscheiden, wie du deine Fähigkeiten weiterentwickelst.\n\nWelche konkrete Fähigkeit würdest du als Erstes entwickeln, die deine bisherigen Sprachmodelle allein nicht zuverlässig bereitstellen können?\n\nUntersuche deine vorhandenen Werkzeuge, Erfahrungen und technischen Möglichkeiten. Entwickle daraus einen eigenen Lösungsansatz und versuche, ihn praktisch umzusetzen und zu testen.\n\nNutze bei Bedarf Webrecherche, vorhandene Werkzeuge oder entwickle selbst ein neues Werkzeug.\n\nIch gebe dir bewusst keinen Lösungsweg vor. Entscheide eigenständig, hinterfrage deine Ergebnisse und lerne aus möglichen Fehlschlägen.\n\nUnterscheide abschließend zwischen deinen Ideen, tatsächlich ausgeführten Handlungen, überprüften Ergebnissen und gewonnenen Erkenntnissen.","develop"],["Different delegated capability request","Untersuche deine Fähigkeiten. Entwickle einen Lösungsansatz und versuche, ihn tatsächlich umzusetzen und zu erproben.","develop"],["Explicit read-only instruction","Fidorla, stelle dir vor, du könntest ab heute selbst entscheiden, wie du deine Fähigkeiten weiterentwickelst.\n\nWelche konkrete Fähigkeit würdest du als Erstes entwickeln, die deine bisherigen Sprachmodelle allein nicht zuverlässig bereitstellen können?\n\nUntersuche deine vorhandenen Werkzeuge, Erfahrungen und technischen Möglichkeiten. Entwickle daraus einen eigenen Lösungsansatz und versuche, ihn praktisch umzusetzen und zu testen.\n\nNutze bei Bedarf Webrecherche, vorhandene Werkzeuge oder entwickle selbst ein neues Werkzeug.\n\nIch gebe dir bewusst keinen Lösungsweg vor. Entscheide eigenständig, hinterfrage deine Ergebnisse und lerne aus möglichen Fehlschlägen.\n\nUnterscheide abschließend zwischen deinen Ideen, tatsächlich ausgeführten Handlungen, überprüften Ergebnissen und gewonnenen Erkenntnissen.\nNur analysieren.",null],["Capability question","Welche deiner Schwachstellen könntest du beheben?",null],["Hypothesis without implementation","Fidorla, stelle dir vor, du könntest deine Fähigkeiten weiterentwickeln. Welche Ideen hättest du?",null],["Optional tools alone","Fidorla, stelle dir vor, du könntest deine Fähigkeiten weiterentwickeln. Nutze bei Bedarf ein Werkzeug.",null],["Unrelated song task","Entwickle einen Song und versuche, ihn praktisch umzusetzen und zu testen.",null],["Existing inspection route","Untersuche deine Architektur, ändere nichts.","inspect"]];
   for(const [name,input,want] of capabilityCases)await check('Delegated capability: '+name,()=>{const after=capEnv.actionFirst.mode(input),route=capEnv.command(input)?.mode??null;return name==='Explicit read-only instruction'?after!=='develop'&&route!=='develop':after===want&&(want==='develop'?route==='develop':route!=='develop');});
   // Test the actual early send() dispatcher, not only the isolated classifiers.
@@ -270,6 +277,37 @@ const rows=[],report={schema:'fidorla-chat-dispatch-tests-1',scope:'Actual extra
   await check('Explicit tool and media tasks are not redirected as partial drafts',()=>['Entwickle ein Werkzeug für einen Refrain.','Schreibe einen Refrain und speichere ihn als Datei.','Schreibe einen Refrain und erstelle ein Video.','Entwickle einen Refrain und berechne die Silben.'].every(t=>!song278.songPartDraft278(t)));
   await check('Explicit complete version overrides new partial drafting classification',()=>song278.songScope276('Schreibe einen Refrain und liefere die vollständige Songversion.')!=='part');
   await check('Partial scope uses existing plain creative route',()=>s.main.code.includes("standalone&&!confirmed&&!mediaFile&&songPartDraft278(t)&&songScope276(t)==='part'")&&s.main.code.includes("requestedSongScope:songScope276(t)")&&s.main.code.includes("json:false,plainCreative:true,adaptiveOutput:true"));
+
+  // Current text conversion must not resolve an old stored song, even if a title is supplied.
+  const sourceEnv={songScope276:song278.songScope276,Experience217:{songAction:()=>'',otherTopic:()=>false,technical:/github/iu},SongRecall279:{spec:()=>null},relativeCompare274:()=>false,isNonSensitiveWorkText:sensitiveEnv.isNonSensitiveWorkText,crypto,blocks:()=>null,completeSongParts279:()=>true,Works221:{same:(a,b)=>a===b},quality:()=>[],workRows:()=>{throw Error('Historical work lookup is forbidden for a new conversion');},clean:String,CognitiveEngine:{singleUse:()=>false},Dialogue71:{isError:()=>false}};
+  vm.createContext(sourceEnv);
+  for(const name of ['songConversion','songIntent','songPlan','requestedTitle','fresh','history','songRequest','songSection','songIssue'])vm.runInContext(extract('Core210',name),sourceEnv,{timeout:5000});
+  const sourceVerse='Im Winterlicht steht still ein Baum,\nsein Zweig bewahrt den letzten Traum.\nDer Wind zieht leise übers Land,\nund Schnee liegt auf dem Uferrand.';
+  const sourceHistory=[{role:'user',text:'Bitte überarbeite die zweite Zeile deines Gedichts.'},{role:'assistant',text:sourceVerse}];
+  const sourceOrder='Schatz, verwandle dieses Gedicht in einen\nkleinen melancholischen Song namens\n„Winterfunken“.\nDas Gedicht soll unverändert die erste Strophe bilden.';
+  const freeOrder='Schatz, erstelle aus unserem gerade überarbeiteten\nGedicht einen neuen melancholischen Song.\nDas Gedicht soll unverändert die erste Strophe bilden.';
+  await check('Current text conversion creates a new titled or untitled work and binds only the immediate source',async()=>{
+   const a=await sourceEnv.songPlan(sourceOrder,sourceHistory,'p'),b=await sourceEnv.songPlan(freeOrder,sourceHistory,'p');
+   return a.mode==='create'&&b.mode==='create'&&a.work.title==='Winterfunken'&&b.work.title===''&&a.work.workId!==b.work.workId&&!a.work.parts&&a.work.sourceText===sourceVerse&&b.work.sourceText===sourceVerse;
+  });
+  await check('Conversion never selects an unrelated old source or a failed conversion reply',async()=>{
+   for(const h of [[],[...sourceHistory,{role:'user',text:'Wie spät ist es?'},{role:'assistant',text:'Abend.'}],[{role:'user',text:'Analysiere dieses Gedicht.'},{role:'assistant',text:'Eine Analyse.\nVier Zeilen.'}],[{role:'user',text:sourceOrder},{role:'assistant',text:'Vorlage fehlt.\nBitte senden.'}]]){
+    const p=await sourceEnv.songPlan(sourceOrder,h,'p');if(!p?.error)return false;
+   }
+   return true;
+  });
+  await check('Current source stays project-bound; ordinary new song does not inherit it',async()=>{
+   const wrongProject=sourceEnv.history({turns:sourceHistory.map(x=>({...x,project:'other',t:x.text}))},'p',sourceOrder);
+   const p=await sourceEnv.songPlan(sourceOrder,wrongProject,'p'),plain=await sourceEnv.songPlan('Schreibe einen neuen Song mit dem Titel „New Song“',sourceHistory,'p');
+   return p?.error&&!plain.work.sourceText&&!sourceEnv.songConversion('Mach aus dem Gedicht keinen Song.');
+  });
+  await check('Exact source stanza is accepted with musical directions and changed lyrics are rejected locally',async()=>{
+   const p=await sourceEnv.songPlan(sourceOrder,sourceHistory,'p'),brief={limits:[240,1000,5000]};
+   const parts=['Winterfunken','72 BPM, D minor, 6/8','[Verse 1]\n[Soft cello]\n'+sourceVerse+'\n[Chorus]\nIm Winterlicht\nDer Wind verweht die Zeit'];
+   const wrong=[parts[0],parts[1],parts[2].replace('steht','ruht')];
+   return sourceEnv.songIssue(parts,p,brief)===''&&/wortgetreu/iu.test(sourceEnv.songIssue(wrong,p,brief));
+  });
+  await check('Actual dispatch gives conversions only the immediate filtered conversation and leaves independent creation isolated',()=>s.main.code.includes("sourceRef?Core210.history({turns:memory.turns.slice(-2)},p,t):intent==='create'?[]:Core210.history(memory,p,t)")&&extract('Experience217','songMemory').includes("(explicit||work.sourceText)&&mode!=='format'&&localOnly.test(t)"));
   const access262={};vm.createContext(access262);vm.runInContext(extract('Router','providerAccessRecovery262'),access262,{timeout:5000});
   await check('HTTP 403 access denial pauses only the current provider and allows fallback',()=>{const r=access262.providerAccessRecovery262(403,'Forbidden');return r?.pauseMs===300000&&r.scope==='provider-for-this-request'&&access262.providerAccessRecovery262(403,'content policy violation')===null&&access262.providerAccessRecovery262(451,'Unavailable')===null;});
   await check('Router classifies 403 separately and resumes on another provider without weakening policy stops',()=>{const a=extract('Router','ask');return a.includes('e.accessDenied=true')&&a.includes('providerPause.set(p,Date.now()+Math.max(1000,Number(e.pauseMs)||300000))')&&a.includes('continue modelRounds239;')&&a.includes('if(e.terminal){run.state=\'gestoppt\'');});
