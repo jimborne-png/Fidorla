@@ -1651,9 +1651,95 @@ def method_continuation(path):
     finally:
         h.browser.close()
 
+def bound_data(path):
+    import hashlib
+    page=src.replace('const Learning306=','window.B={Capability212,CognitiveEngine,Verification312,AdaptiveMethod311,Chain222,Source234,ActionFirst238};const Learning306=')
+    h.boot(path,page)
+    try:
+        for text in ['Wo siehst du dein größtes Entwicklungspotenzial und wie würdest du deine Fähigkeiten verbessern?',
+                     'Wie würdest du dich ohne Bestandsbericht weiterentwickeln?']:
+            assert not h.ev('q=>B.Capability212.optimizationQuestion(q)',text)
+        assert h.ev("()=>B.Capability212.optimizationQuestion('Welche Verbesserungen empfiehlst du aus dem lokalen Bestand?')")
+        assert h.ev("()=>B.CognitiveEngine.purpose('Was hast du aus unseren Ideen gelernt und wie willst du dich entwickeln?')")!='Reflexion'
+        assert not h.ev("()=>B.Verification312.intent('Wie würdest du eine tatsächliche Werkzeugausführung prüfen?')")
+        for restriction in ['Kein Neubau.', 'Ohne ein neues Werkzeug zu bauen.', 'Keine Änderungen.', 'Nur vorhandene Werkzeuge einsetzen.']:
+            q='Entwickle ein interaktives Werkzeug für Messungen. '+restriction
+            assert h.ev("""q=>!core.interactiveBuild(q,[],'legacy')&&!B.AdaptiveMethod311.canBuild(q)&&
+               !B.Source234.command(q)&&B.Chain222.plan230(q).noNew""",q),q
+        parts=['Feldprobe','Soft rock, 91 bpm, piano and strings','[Verse 1]\nKa Ke KA KE\n[Chorus]\neEaAa\n[Verse 2]\nKlee am Kai\nWind im Wald und der See spiegelt den Mondschein\nAm Ufer steigen Nebel auf']
+        work=dict(workId='w-385',selected='v1',versions=[dict(id='v1',parts=parts,time=1)])
+        h.ev("value=>T.Storage.put('memory',{id:'core210:work:legacy',value})",work)
+        request='Lies den gespeicherten Song „Feldprobe“ und zähle nur im gesungenen Text die Kleinbuchstaben a und e sowie die Großbuchstaben A und E, Wörter und Strophen.'
+        row,calls=h.submit(request)
+        text='\n'.join(l for l in parts[2].splitlines() if not l.startswith('['))
+        assert not calls and parts[2] in row['t'] and hashlib.sha256(text.encode()).hexdigest() in row['t'],row['t'][:600]
+        for c in 'aeAE':
+            assert f'"{c}" · **{text.count(c)} Treffer' in row['t'],row['t'][:520]
+        assert f'**Wörter:** {len(text.split())}' in row['t'] and 'Verse/Strophe): 2' in row['t']
+        row,calls=h.submit('Und wie oft „e“ und „[Verse“ darin?')
+        assert not calls and f'"e" · **{text.count("e")} Treffer' in row['t'] and '"[Verse" · **0 Treffer' in row['t'],row['t'][:340]
+        row,calls=h.submit('Zähle ‚|‘ und „ß“ im Protokoll: groß|Straße||')
+        assert not calls and '3 Treffer' in row['t'] and '2 Treffer' in row['t']
+        more=' Analysiere anschließend die Wortwahl.'
+        row,calls=h.submit(request+more+' Nur lokal.')
+        assert not calls and 'offen' in row['t']
+        row,calls=h.submit(request+more,approve=[False])
+        assert not calls and 'offen' in row['t']
+        row,calls=h.submit(request+more,'Synthetische Auswertung',approve=[True])
+        assert len(calls)==1 and calls[0][0]['source']['text']==text and parts[2] not in json.dumps(calls[0][0],ensure_ascii=False)
+        assert 'Synthetische Auswertung' in row['t']
+        assert h.ev("async()=>(await T.Storage.get('memory','core210:work:legacy')).value")==work
+        print('Vetoes, inventory and reflection scope, exact multiple counts and explicit handoff of prepared text OK (model intercepted)')
+    finally:
+        h.browser.close()
+
+def catalog_selection(path):
+    # Synthetic key, intercepted catalog, actual fetch/filters/cache and UI in Chromium.
+    app=src.replace("const keyFor=p=>{","const keyFor=p=>{if(p==='or'&&window.orFixture)return 'sk-or-v1-fixture';")
+    app=app.replace('return {ask:askWithTaskMemory,','window.catalog385={refreshOne,pause385,save,cachedCatalog277};return {ask:askWithTaskMemory,')
+    h.boot(path,app)
+    try:
+        text=dict(input_modalities=['text','image'],output_modalities=['text'])
+        def free(name,**changes):
+            return dict(dict(id='sample/'+name+':free',architecture=text,pricing=dict(prompt='0',completion=0)),**changes)
+        valid=[free('bridge-vl'),free('flint-next'),free('liquid'),free('particle'),free('unknown',architecture=dict(modality='text->text'))]
+        refused=[free('empty',pricing=dict(prompt='',completion='0')),free('charged',pricing=dict(prompt=0,completion='1')),
+          free('fee',pricing=dict(prompt='0',completion='0',request='0.1')),free('inactive',active=False),
+          free('unsupported',supported_endpoints=['embeddings']),free('wrong',architecture=dict(modality='image->text')),
+          free('other',architecture=dict(modality='text->audio')),free('missing',architecture=None),
+          free('expired',expiration_date='2000-01-01'),free('paid',id='sample/paid'),free('automatic',id='openrouter/free')]
+        rows=valid+refused+[valid[0]]
+        requests=[]
+        def intercept(route):
+            requests.append(route.request.method)
+            route.fulfill(json={'data':rows},headers={'Access-Control-Allow-Origin':'*'})
+        h.page.route('https://openrouter.ai/**',intercept)
+        refresh="async()=>{window.orFixture=true;await catalog385.refreshOne('or',true);return (await T.Storage.get('memory','routerModels')).value}"
+        expected={m['id'] for m in valid}
+        data=h.ev(refresh)
+        assert set(data['or'])==expected and len(data['or'])==len(valid),(data['or'],requests)
+        assert sorted(requests)==['GET'] and 'kompatible' in h.loc('#modelList').text_content()
+        old=h.ev("d=>catalog385.cachedCatalog277(d,'or',d.catalogTime277.or+8*86400000)",data)
+        assert old['models']==[]
+        waits=h.ev("""async()=>{const a=catalog385.pause385('or:sample/liquid:free',429,null,true),
+         b=catalog385.pause385('or:sample/particle:free',429,'123',true);
+         await catalog385.save();return [a,b]}""")
+        assert waits==[86400000,123000]
+        h.browser.close()
+        h.boot(path,app)
+        h.page.route('https://openrouter.ai/**',intercept)
+        data=h.ev(refresh)
+        assert 'Retry-After' in h.loc('#modelList').text_content() and 'vorsorglich 24 h' in h.loc('#modelList').text_content()
+        rows[:]=[free('liquid',pricing=dict(prompt='1',completion='1'))]
+        data=h.ev(refresh)
+        assert not data['or'] and requests==['GET']*3
+        print('Catalog costs, text modalities, exclusions, deduplication, TTL, revocation and pause reasons after restart OK (intercepted GETs)')
+    finally:
+        h.browser.close()
+
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,persistent_conflict):
+    for test in (inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,persistent_conflict):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
