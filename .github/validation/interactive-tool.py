@@ -1582,9 +1582,77 @@ def planning_recovery(path):
     finally:
         h.browser.close()
 
+def method_continuation(path):
+    # Simulate decisions only. Real approval buttons, tools, contracts,
+    # receipts, hashes, local storage and result binding in Chromium.
+    app=src.replace('const Learning306=','window.ow=OpenWork305;window.transfer385=ExperienceTransfer296;const Learning306=')
+    app=app.replace('OpenWork305.run(t,p,ctl.signal)','OpenWork305.run(t,p,ctl.signal,{ask:window.decide385,ready:()=>true,model:()=>"simulated"})')
+    h.boot(path,app)
+    try:
+        h.submit(holdout,fixture,review,approve=[True])
+        first,=h.ev("()=>T.Storage.all('tools')")
+        def new_tool(name,key,desc,implementation,output,a,b):
+            spec=dict(version='1',methods={key:dict(contract['methods']['double'],description=desc,output=dict(type=output),
+                tests=[dict(input=dict(n=3),expected=a),dict(input=dict(n=7),expected=b)])})
+            page=(fixture.replace(json.dumps(contract),json.dumps(spec)).replace('Farbklang',name)
+                  .replace('double',key).replace('n=>n*2',implementation).replace('Verdoppeln',desc))
+            h.submit('Erstelle ein interaktives Werkzeug namens '+name+'. '+desc+' per Knopf.',page,review,approve=[True])
+            return h.ev("name=>T.Storage.all('tools').then(rows=>rows.find(x=>x.name===name)||rows.find(x=>x.versions[0].code.includes('<title>'+name+'</title>'))",name)
+        other=new_tool('Quadratbrett','square','Quadrat bilden','n=>n*n','integer',9,49)
+        negative=new_tool('Grenzwert','bounded','Verdoppeln bis zehn','n=>n>10?"unsupported":String(2*n)','string','6','14')
+        q='Kombiniere vorhandene lokale Methoden. Verdopple den Eingabewert 13.\nBerechne danach das Quadrat des Ergebnisses.'
+        assert h.ev('q=>ow.intent(q)',q)
+        assert h.ev("()=>ow.policy('Verwende keine lokalen Werkzeuge. Nur beschreiben.').noExec")
+        row,calls=h.submit(q+' Nur lokal, ohne Modellübertragung.')
+        assert not calls and 'Direktaufruf' in row['t'],row['t'][:280]
+        row,calls=h.submit(q,approve=[False])
+        assert not calls and 'Keine Übertragung' in row['t'],row['t'][:240]
+        h.ev("""ids=>{
+          window.packets=[];
+          window.decide385=async (prompt,raw,budget,opts)=>{
+           const d=JSON.parse(raw),i=packets.length;packets.push(d);
+           const call=(toolId,method,input)=>({action:'call',toolId,method,input,reason:'Konkrete Methode nutzen'});
+           const read=toolId=>call('host:tools','inspect_source',{toolId});
+           const [bad,a,b]=ids;
+           const hits=(d.observations||[]).filter(o=>o.toolUse293&&o.status==='returned');
+           let action;
+           if(!i)action={criteria:d.originalSections.map(s=>'Ergebnis belegen'),strategy:'Ermitteln und weiterverarbeiten'};
+           else if(i===1)action=read(bad);
+           else if(i===2)action=call(bad,'bounded',{n:13});
+           else if(i===3)action=read(a);
+           else if(i===4)action=call(a,'double',{n:13});
+           else if(i===5)action=read(b);
+           else if(i===6)action=call(b,'square',{n:{fromEvidence:'invented'}});
+           else if(i===7)action=call(b,'square',{n:{fromEvidence:hits[0].evidenceId}});
+           else action={action:'finish',answer:JSON.stringify(hits.map(x=>x.data)),lesson:null,
+            requirements:d.plan.requirements.map(x=>({id:x.id,status:'supported',evidence:hits.map(o=>o.evidenceId),note:'Lokal gemessen'}))};
+           if(!opts.validate(action))throw Error(opts.validationReason()+' step '+i);
+           return JSON.stringify(action);
+          };
+        }""",[negative['id'],first['id'],other['id']])
+        row,calls=h.submit(q,approve=[True]*6)
+        rec=h.ev("async()=>(await T.Storage.all('memory')).filter(r=>r.id.startsWith('open-work305:legacy:')).map(r=>r.value).sort((a,b)=>b.time-a.time)[0]")
+        uses=[o for o in rec['observations'] if o.get('toolUse293')]
+        assert not calls and len(uses)==3 and uses[0]['negative385'] and 'data' not in uses[0],str(uses)[:420]
+        assert [o['data'] for o in uses[1:]]==[26,676] and uses[-1]['input']==dict(n=26)
+        assert uses[-1]['inputs385'][0]['evidenceId']==uses[1]['evidenceId']
+        assert any('Quellwert fehlt' in (o.get('reason') or '') for o in rec['observations'])
+        assert rec['result']['gates']['boundContinuation'] and rec['state']=='model-supported-with-host-evidence',str(rec['result'])[:440]
+        assert not rec['result']['domainCompletionVerified']
+        assert h.ev("()=>packets[0].methodHints.some(h=>h.method==='double'&&h.fields.includes('n'))")
+        print('Negative method kept local, real registered alternative 13 -> 26 -> 676, forged reference blocked, six approvals and local refusal OK')
+        h.browser.close()
+        h.boot(path,app)
+        advice=h.ev("()=>transfer385.advice383('legacy','Neuer Rechenauftrag','square')")
+        assert advice['demand']['activeTool']==other['id'] and advice['demand']['verifiedExecutions']==1,advice
+        assert not h.ev("async()=>!!(await transfer385.advice383('legacy','anderer Auftrag','bounded'))?.demand")
+        print('Reread positive receipt for new request after restart. No technical recommendation for negative result, no rule activated.')
+    finally:
+        h.browser.close()
+
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,persistent_conflict):
+    for test in (inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,persistent_conflict):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
