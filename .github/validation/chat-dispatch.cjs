@@ -281,6 +281,7 @@ const rows=[],report={schema:'fidorla-chat-dispatch-tests-1',scope:'Actual extra
   // Current text conversion must not resolve an old stored song, even if a title is supplied.
   const sourceEnv={songScope276:song278.songScope276,Experience217:{songAction:()=>'',otherTopic:()=>false,technical:/github/iu},SongRecall279:{spec:()=>null},relativeCompare274:()=>false,isNonSensitiveWorkText:sensitiveEnv.isNonSensitiveWorkText,crypto,blocks:()=>null,completeSongParts279:()=>true,Works221:{same:(a,b)=>a===b},quality:()=>[],workRows:()=>{throw Error('Historical work lookup is forbidden for a new conversion');},clean:String,CognitiveEngine:{singleUse:()=>false},Dialogue71:{isError:()=>false}};
   vm.createContext(sourceEnv);
+  vm.runInContext("const singleUse=CognitiveEngine.singleUse;"+extract('CognitiveEngine','contextAccess')+";CognitiveEngine.contextAccess=contextAccess;",sourceEnv,{timeout:5000});
   for(const name of ['songConversion','songIntent','songPlan','requestedTitle','fresh','history','songRequest','songSection','songIssue'])vm.runInContext(extract('Core210',name),sourceEnv,{timeout:5000});
   const sourceVerse='Im Winterlicht steht still ein Baum,\nsein Zweig bewahrt den letzten Traum.\nDer Wind zieht leise übers Land,\nund Schnee liegt auf dem Uferrand.';
   const sourceHistory=[{role:'user',text:'Bitte überarbeite die zweite Zeile deines Gedichts.'},{role:'assistant',text:sourceVerse}];
