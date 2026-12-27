@@ -1770,9 +1770,120 @@ def single_local(path):
     finally:
         h.browser.close()
 
+def recall_transfer(path):
+    """Real IndexedDB and UI. Only a simulated provider sees the bounded prompt."""
+    import re
+    app=src.replace('return {editTarget,creativeSelectTool',
+        'window.education=Education270;window.recall=Recall268;return {editTarget,creativeSelectTool')
+    rows=[dict(role='user' if i%2 else 'assistant',project='legacy',
+               t=f'Archivprobe {i} 🌱' + ('\nA\u0308 ' if i%3 else ' | …')) for i in range(1,5701)]
+    def display(row):
+        return row.get('localDisplay',row['t'])
+    def table(row,start,n):
+        content=display(row)
+        assert content.startswith('Position | Rolle | Zeichen') and 'Archivprobe' not in content,content[:190]
+        for i in range(start,start+n):
+            entry=rows[i-1]
+            assert f"C{i} | {entry['role']} | {len(entry['t'])}" in content.splitlines(),content[:230]
+        event,=row['cognition']['executions']
+        assert event['page']['ids']==list(range(start,start+n))
+        assert event['page']['columns']==['role','characters'] and event['pageHash']
+        return event['id']
+    h.boot(path,app)
+    try:
+        h.ev("""async rows=>{T.rows.splice(0,T.rows.length,...rows);
+           await T.Storage.put('memory',{id:'chat',value:{turns:rows}})}""",rows)
+        row,calls=h.submit('Lies C5 bis C8')
+        e,=row['cognition']['executions']
+        assert not calls and 'Archivprobe 5' in display(row) and e['method']=='chat_read'
+        for question in ('Wie hast du das gemacht?',
+                         'Welche Erkenntnis gewinnst du daraus für deine zukünftigen Entscheidungen?'):
+            row,calls=h.submit(question,'Der frühere Lesebeleg zeigt die Methode, nicht die Eignung für jede Aufgabe.')
+            assert e['id'] in str(calls) and 'chat_read' in str(calls)
+            assert all(f'Archivprobe {i} ' not in str(calls) for i in range(5,9))
+            assert row['cognition']['previousExecution']['id']==e['id']
+        row,calls=h.submit('Könntest du dir den erfolgreichen Abrufweg für spätere Nachfragen merken?',approve=[True])
+        assert not calls and 'zurückgelesen' in display(row),display(row)
+        h.browser.close()
+        h.boot(path,app)
+        lesson=h.ev("async()=>(await education.read('legacy')).practice.find(x=>x.source?.receiptId)")
+        assert lesson['source']['receiptId']==e['id'] and 'Archivprobe' not in str(lesson)
+        assert not h.ev("()=>education.practiceContext('Plane eine Wanderung','legacy')")
+        assert not h.ev("()=>education.practiceContext('Nachricht C3','anderes-projekt')")
+        print('Confirmed source, linked reflection, consent, persisted hint, unrelated and foreign controls OK',flush=True)
+
+        # The intercepted decision depends on both the received hint and the live contract.
+        # Neither the source receipt nor any stored text is needed for it.
+        packets=[]
+        def planner(route):
+            if route.request.method!='POST':return route.fallback()
+            data=json.loads(route.request.post_data_json['messages'][-1]['content'])
+            packets.append(data)
+            ctx=data['context']
+            decision=dict(intent='CHAT',answer='Bitte Bereich präzisieren.')
+            for hint in ctx.get('practice270',[]):
+                if not any(d['id']==hint['toolId'] and hint['method'] in d.get('contracts',{})
+                           for d in ctx.get('callableTools',[])):continue
+                a,b=map(int,re.findall(r'\bC(\d+)',data['currentUserMessage']))
+                decision=dict(intent='INVOKE_TOOL',toolId=hint['toolId'],method=hint['method'],
+                              input=dict(id=a,limit=b-a+1),columns=['role','characters'])
+                break
+            route.fulfill(headers={'Access-Control-Allow-Origin':'*'},json={
+                'choices':[{'message':{'content':json.dumps(decision)},'finish_reason':'stop'}]})
+        pattern='https://api.groq.com/**'
+        h.page.route(pattern,planner)
+        try:
+            row,_=h.submit('Kannst du mir die gespeicherten Gesprächsbeiträge C13 bis C18 mit Rolle und Textlänge tabellarisch auflisten?',approve=[True])
+        finally:
+            h.page.unroute(pattern,planner)
+        assert len(packets)==1 and 'Archivprobe' not in str(packets) and lesson['id'] not in str(packets)
+        first=table(row,13,6)
+        c=row['cognition']
+        assert first!=e['id'] and lesson['id'] in str(c['local'])
+        assert 'host:memory/chat_read' in c['sentContext']['methodHints'] and 'host:memory/chat_read' in c['applied']
+        assert 'Methodenwahl · host:memory/chat_read' in c['local']
+        print('Simulated planner used transmitted hint and contract, real host fetched different originals, exact Unicode counts OK',flush=True)
+        h.browser.close()
+        h.boot(path,app)
+        row,calls=h.submit('Und die nächsten sechs bitte.')
+        assert not calls and table(row,19,6)!=first
+        row,calls=h.submit('Noch zwei weitere Beiträge.')
+        assert not calls and table(row,25,2)!=first
+        h.ev("()=>T.rows.at(-1).cognition.executions[0].page.columns.push('text')")
+        row,calls=h.submit('Die folgenden drei.')
+        assert not calls and 'nicht eindeutig' in display(row) and not row['cognition'].get('executions')
+        assert 'Archivprobe' not in display(row)
+        print('Metadata-only pages retained twice across restart, changed projection blocked before reading OK',flush=True)
+
+        q='Kannst du mir die sechs gespeicherten Gesprächsbeiträge ab C13 mit ihrer jeweiligen Rolle und exakten Zeichenanzahl tabellarisch auflisten?'
+        plan=dict(intent='INVOKE_TOOL',toolId='host:memory',method='chat_read',input=dict(id=13,limit=6),columns=['role','characters'])
+        for bad in [dict(input=dict(id=14,limit=6)),dict(columns=['text']),dict(method='inventory')]:
+            row,calls=h.submit(q,json.dumps({**plan,**bad}))
+            assert calls and not row['cognition'].get('executions') and 'Archivprobe' not in display(row)
+        row,calls=h.submit(q,json.dumps(plan),approve=[False])
+        assert 'abgelehnt' in display(row) and not row['cognition'].get('executions')
+        row,calls=h.submit(q,json.dumps(plan),approve=[True])
+        table(row,13,6)
+        h.ev("()=>delete T.rows.at(-1).cognition.executions[0].page.columns")
+        row,calls=h.submit('Die nächsten vier.')
+        assert not calls and 'nicht eindeutig' in display(row) and not row['cognition'].get('executions')
+        row,calls=h.submit('Lies C42 bis C43')
+        assert not calls and 'Archivprobe 42' in display(row)
+        row,calls=h.submit('Die folgenden zwei.')
+        assert not calls and 'Archivprobe 44' in display(row)
+        row,calls=h.submit('Speichere die Methode aus C5702 für später.',approve=[False])
+        assert not calls and 'Keine Methodenerfahrung' in display(row),display(row)
+        h.ev("async()=>{T.rows[4].withdrawn=true;await T.Storage.put('memory',{id:'chat',value:{turns:T.rows}})}")
+        assert not h.ev("()=>education.practiceContext('Beitrag C42','legacy')")
+        row,calls=h.submit('Merke dir die Methode aus C5702.')
+        assert not calls and 'Keine Speicherung' in display(row)
+        print('Narrow scope, wrong reference and method, refusal, missing columns, ordinary originals, explicit older source and withdrawal OK',flush=True)
+    finally:
+        h.browser.close()
+
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,persistent_conflict):
+    for test in (recall_transfer,inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,persistent_conflict):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
