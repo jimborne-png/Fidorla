@@ -1845,7 +1845,18 @@ def reflection_receipts(path):
           return invalid;
         }""")
         assert not failures,failures
-        assert receipt(saved)['memory']['method']=='chat_read'
+        answer='Für benachbarte Beiträge ist die Methode ein möglicher Ansatz. Ich kann die dauerhafte Aufbewahrung im Browser nicht garantieren.'
+        row,calls=h.submit(saved,'Ich kann keine dauerhaften Erfahrungen speichern.',answer)
+        assert len(calls)==2 and 'nicht garantieren' in row['t'] and 'keine dauerhaften' not in row['t'],row['t']
+        for packet,_,_ in calls:
+            assert packet['context']['selfKnowledge']['invocation']['memory']['method']=='chat_read'
+            assert 'Privatarchiv' not in str(packet)
+        assert row['cognition']['recovered']
+        row,calls=h.submit(saved,'Ich habe nichts gespeichert.','Ich habe keine Erfahrungen gespeichert.')
+        assert len(calls)==2 and 'host:memory/chat_read' in row['t'] and 'nichts gespeichert' not in row['t'],row['t']
+        row,calls=h.submit(saved,'Ich habe dein Profil gespeichert. Für ähnliche Aufgaben ist ein direkter Abruf sinnvoll.')
+        assert len(calls)==1 and 'Profil gespeichert' not in row['t'] and 'host:memory/chat_read' in row['t'] and 'ähnliche Aufgaben' in row['t'],row['t']
+        print('Contradictory denial corrected once, repeated denial reduced to verified receipt, unrelated storage claim rejected OK',flush=True)
         assert h.ev(snapshot)==stored
         print('12 negative receipt controls, positive recheck, no duplicate save OK',flush=True)
         seed()

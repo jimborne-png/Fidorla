@@ -4260,6 +4260,8 @@ async function reply(m,t,project,signal,selfKnowledge=null){
  const turn=CognitiveEngine.track(signal);
  // A receipt question concerns the invocation, not the conversation before it.
  const bound=(turn?.previousExecution?.outputKind||turn?.previousExecution?.memory?.current)&&turn.refersTo;
+ const saved=bound&&turn.previousExecution.memory?.category==='Methodenerfahrung';
+ let conflict='';
  const at=bound?m.turns.findLastIndex(x=>x.role==='assistant'&&x.requestId===bound&&(x.project||'legacy')===project):-1;
  const thread=at<0?m:{turns:m.turns.slice(at+1)};
  const dc=context(thread,t,project);
@@ -4307,6 +4309,17 @@ async function reply(m,t,project,signal,selfKnowledge=null){
   }
   if(typeof raw!=='string'||!raw.trim())throw Error('Leere Sprachantwort.');
   const text=Vault.redact(Router.creativeText264(raw));
+  if(saved){
+   // A previous readback can support only that receipt, never a new write.
+   conflict=Capability212.deniesStorage(text,true)?'Speicherverneinung widerspricht der zurückgelesenen Methodenerfahrung in invocation.memory. Grenzen der Aufbewahrung davon trennen.':'';
+   if(conflict&&issue){
+    conflict='';
+    return Capability212.executionAnswer(turn.previousExecution);
+   }
+   if(!conflict&&Evidence75.storageClaim(text)){
+    return [Evidence75.guard(Evidence75.withoutStorageClaim(text),t,false),Capability212.executionAnswer(turn.previousExecution)].filter(Boolean).join('\n');
+   }
+  }
   if(!issue&&turn?.route==='Gespräch'&&Evidence75.storageClaim(text)&&!/\b(?:niemals|nicht|kein\p{L}*|scherz|vergiss|rollenspiel)\b/iu.test(t)){
    const fact=CognitiveEngine.preferences({turns:[{role:'user',t,project}]},project,t)[0];
    if(fact?.text===t){
@@ -4315,7 +4328,7 @@ async function reply(m,t,project,signal,selfKnowledge=null){
    }
   }
   return Evidence75.guard(text,t,false);
- });
+ },false,()=>conflict);
 }
 function report(m,project){const c=context(m,'',project),raw=(m.turns||[]).filter(x=>allowed(x,project));return 'Sprachgedächtnis V71: '+raw.length+' Gesprächsbeiträge, '+(Array.isArray(m.dialogueArchive71)?m.dialogueArchive71.length:0)+' verdichtete ältere Auszüge. Aktueller kompakter Kontext: '+bytes(c)+' Bytes; ungekürzte vorhandene Beiträge: '+bytes(raw)+' Bytes. '+c.style.samples+' jüngere Nutzernachrichten für einfache Sprachstatistik. Gesprächsantworten entstehen über ein verfügbares KI-Modell; lokale Funktionen benötigen keine KI. Optionale lokale Generierung: Sprachreserve status.';}
 return {context,record,archive,style,simple,modelOrder,reply,report,isError:errorText};
@@ -9076,6 +9089,10 @@ async function memoryState(p,signal){
  return state+' Die Daten gehören zu diesem Browserprofil. '+(protectedStorage?'Der Browser hat dauerhaften Speicher zugesichert.':'Eine dauerhafte Aufbewahrung garantiert der Browser hier nicht.')+' Beim Löschen der Websitedaten können sie verloren gehen.';
 }
 function executionAnswer(prior){
+ if(prior.memory?.category==='Methodenerfahrung'){
+  const m=prior.memory;
+  return [m.category,m.toolId+'/'+m.method,m.current,m.condition,m.scope].join(' · ');
+ }
  if(prior.memory)return [prior.memory.store,prior.memory.category,prior.memory.state,prior.memory.current].filter(Boolean).join(' · ');
  if(prior.state==='Rückgabe bestätigt'){
   return 'Ich habe '+prior.method+' aufgerufen und eine technische Rückgabe erhalten.'+
@@ -9084,6 +9101,10 @@ function executionAnswer(prior){
  }
  const failure=prior.failure;
  return failure?failure.stage+' · '+failure.kind:prior.orderState||prior.state;
+}
+function deniesStorage(text,method=false){
+ if(method&&/\bich (?:kann|habe|konnte) (?:mir )?(?:leider |grundsätzlich )?(?:kein\p{L}* (?:dauerhaft\p{L}* |persönlich\p{L}* |eigen\p{L}* )?(?:erfahrung\p{L}*|methoden\p{L}*|erkenntnis\p{L}*)|nichts) (?:dauerhaft |lokal )?(?:speichern|merken|gespeichert|gemerkt|hinterlegt)\b/iu.test(text))return true;
+ return /\bich (?:habe|besitze|verfüge über) (?:leider |selbst |hier |grundsätzlich )?kein\p{L}* (?:eigen\p{L}* |dauerhaft\p{L}* |permanent\p{L}* |persistent\p{L}* |langfristig\p{L}* |lokal\p{L}* )*(?:speicher|langzeitgedächtnis|gedächtnis)\b|\bich kann (?:mir )?(?:grundsätzlich |leider )?(?:nichts|keine daten) (?:dauerhaft |langfristig )?(?:speichern|merken|behalten)\b/iu.test(text);
 }
 async function verifyClaim(text,signal){
  const prior=CognitiveEngine.track(signal)?.previousExecution;
@@ -9103,7 +9124,7 @@ async function verifyClaim(text,signal){
   return [Evidence75.withoutStorageClaim(text),turn?.previousExecution?.memory?
    executionAnswer(turn.previousExecution):'Speichernachweis fehlt.'].filter(Boolean).join('\n');
  }
- if(/\bich (?:habe|besitze|verfüge über) (?:leider |selbst |hier |grundsätzlich )?kein\p{L}* (?:eigen\p{L}* |dauerhaft\p{L}* |permanent\p{L}* |persistent\p{L}* |langfristig\p{L}* |lokal\p{L}* )*(?:speicher|langzeitgedächtnis|gedächtnis)\b|\bich kann (?:mir )?(?:grundsätzlich |leider )?(?:nichts|keine daten) (?:dauerhaft |langfristig )?(?:speichern|merken|behalten)\b/iu.test(text)){
+ if(deniesStorage(text)){
   const p=FidorlaProjects.id();
   const status=await memoryState(p,signal);
   CognitiveEngine.note(signal,'Pauschale Speicherverneinung mit dem lokalen Speicher abgeglichen.');
@@ -9194,7 +9215,7 @@ if(/quellcode|hauptarchitektur|implementierung|index\.html|acorn|selbstentwickl/
 return raw?.trim()?await verifyClaim(raw,signal)||raw.trim():'Lokale Bestandsauswertung (keine freie Modellantwort):\n'+report(s);}catch(e){if(signal.aborted)throw e;return 'Meine sprachliche Auswertung war nicht verfügbar. Hier sind die tatsächlichen lokalen Daten:\n'+report(s);}}
 function test(){const rows=[];const check=(label,ok)=>rows.push({label,ok:!!ok});check('Natürliche Fähigkeitsfrage',matches('Meine Hübsche, welche Fähigkeiten kannst du eigenständig einsetzen?'));check('Eigene Architekturfrage',matches('Könntest du deine eigene Browser-Hauptanwendung als Host verwenden?'));check('Rückfrage zum Nachweis',matches('Was davon hast du wirklich getestet?',[{role:'user',text:'Welche Fähigkeiten hast du?'}]));check('Songauftrag bleibt Songauftrag',!matches('Überarbeite unseren Song und nutze deine bisherigen Erfahrungen.'));check('CEC-Ausführungsauftrag bleibt Ausführungsauftrag',!matches('Nutze deinen CEC über invoke/1 und analysiere folgenden Text.'));check('Delegierter Selbstentwicklungsauftrag wird nicht zur Selbstauskunft',!matches('Nutze dein vorhandenes Wissen, um eine deiner zuvor erkannten Schwachstellen tatsächlich zu beheben.')&&Source234.command('Nutze dein vorhandenes Wissen, um eine deiner zuvor erkannten Schwachstellen tatsächlich zu beheben.')?.mode==='develop');check('Konkreter Untersuchungsauftrag startet eine Werkzeugkette',!matches('Untersuche deine tatsächlichen technischen Voraussetzungen.')&&Chain222.matches('Untersuche deine tatsächlichen technischen Voraussetzungen.'));check('Fähigkeitsfrage bleibt Selbstauskunft',!ActionFirst238.mode('Welche deiner Schwachstellen könntest du beheben?'));check('Keine Codeänderung respektiert',ActionFirst238.mode('Untersuche deine Architektur, ändere nichts.')==='inspect');check('Keine Serverpflicht im Hostvertrag',contract.includes('kein Node-/Python-Server erforderlich'));check('Sandbox-Origin korrekt beschrieben',contract.includes('Origin kann null sein'));return rows;}
 function toolFacts(ts){return {nativeMethods:Host220.catalog([]),host:'Browser-Host; kv/1 speichert, invoke/1 ruft registrierte Methoden isoliert auf. Kein externer Tool-Server erforderlich. Ergebnisse erst nach tatsächlichem Aufruf als belegt melden.',installed:ts.length,callable:Core210.catalog(ts).length,scope:'Registrierung ist kein Fachtest.'};}
-return {executionAnswer,specific,memoryState,verifyClaim,matches,snapshot,report,reply,test,system,toolFacts,natives,optimizationQuestion,optimizationFacts,optimizationReply};})();
+return {executionAnswer,deniesStorage,specific,memoryState,verifyClaim,matches,snapshot,report,reply,test,system,toolFacts,natives,optimizationQuestion,optimizationFacts,optimizationReply};})();
 /* 2.1.9: locally grounded creative feedback; no model-generated memories. */
 const Experience217=(()=>{
 const key='core210:experiences',enabledKey='core217:learning-enabled';
