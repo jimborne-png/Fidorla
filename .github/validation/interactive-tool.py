@@ -347,7 +347,7 @@ const double=""")
         assert 'Oberfläche geöffnet' in display(row) and not calls,row
         exercise()
         print('Stale button rejected, natural open via real host OK')
-        row,calls=h.submit('Untersuche den Quellcode des Werkzeugs mit der ID '+key)
+        row,calls=h.submit('Untersuche den Quellcode des Werkzeugs mit der ID '+key,approve=[False])
         assert not calls and 'inspect_source' in str(row['cognition']) and 'inspected' in str(row),row
         row,calls=h.submit('Entwickle es weiter. Der Bildbereich soll eine Farbwahl erhalten.',approve=[False])
         assert not calls and 'nicht freigegeben' in display(row) and read()==second,row

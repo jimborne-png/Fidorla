@@ -9992,7 +9992,7 @@ function contextAccess(rows,p){
  for(let i=0;i<rows.length;i++){
   const r=rows[i],c=r?.cognition;
   if(!r||(r.project||'legacy')!==p)continue;
-  if(r.withdrawn||r.localDisplay||c?.localDisplay||c?.scope==='once'||c?.cancelled||c?.stalled||r.role==='user'&&singleUse(r.t??r.text)){
+  if(r.withdrawn||r.kind==='once'||r.localDisplay||c?.localDisplay||c?.scope==='once'||c?.cancelled||c?.stalled||r.role==='user'&&singleUse(r.t??r.text)){
    excluded.add(i);if(r.requestId)requests.add(r.requestId);
   }
   if(r.role==='user'){previous=i;if(r.requestId)pending.set(r.requestId,i);}
@@ -10110,10 +10110,10 @@ function preferences(m,p,t,saved=[]){
  if(!directed&&!focus.size)return [];
  const selected=[];
  const rows=[...saved,...(m.dialogueArchive71||[]),...(m.turns||[])];
- const seen=new Set();
+ const access=contextAccess(rows,p),seen=new Set();
  for(let i=rows.length-1;i>=0;i--){
   const x=rows[i];
-  if(!x||x.role!=='user'||(x.project||'legacy')!==p||x.withdrawn||x.kind==='media'||x.media||x.kind==='once')continue;
+  if(!access.allowed(i)||x.role!=='user'||x.kind==='media'||x.media||x.kind==='once')continue;
   const q=content(x);
   if(!q||seen.has(q)||q.length>360||/[?„“"«»\n]|\b(?:wenn|angenommen|vielleicht|witz|scherz|rollenspiel|würde|könnte|wäre|figur|zitat|hypothetisch)\b/iu.test(q))continue;
   if(!x.approved&&!/^(?:(?:übrigens|persönlich|ehrlich gesagt|ich persönlich|also|merke dir|zur info)[:, ]+)?(?:ich (?:mag|liebe|bevorzuge|esse gerne?|höre gerne?|lese gerne?|trinke gerne?|spiele gerne?|finde .{1,100} (?:gut|schön|toll))|mir (?:gefällt|gefallen|schmeckt|liegen)|mein\p{L}* (?:lieblings\p{L}+|geschmack|vorliebe\p{L}*)|am liebsten \p{L}+ ich)\b/iu.test(q))continue;
@@ -10134,7 +10134,8 @@ function dialogWindow(m,p,t,reduced=false){
  // Stop at a change of task. Never splice unrelated pairs across an excluded utterance.
  for(let i=rows.length-1;i>=0&&recent.length<(reduced?1:3);i--){
   const b=rows[i],kind=b.x.kind||'history',route=b.c.route;
-  if(!b.skip&&!b.once&&['Hosttest','Rücklesen','Erinnerung'].includes(route)&&
+  if(!b.once&&!b.u.withdrawn&&!b.x.withdrawn&&!b.c.cancelled&&!b.c.stalled&&
+   ['Hosttest','Rücklesen','Erinnerung'].includes(route)&&
    /(?:\bdaraus\b|\bdarüber\b|\bdazu\b|unserem gespräch|vorhin|wie besprochen|meiner idee|von eben|zurück zu)/iu.test(t))continue;
   if(b.skip||b.once||b.c.toolSubject||b.c.media||kind==='media')break;
   // Preserve the end of the current narrative or question in the existing budget.
@@ -10208,8 +10209,10 @@ function mismatch(t,a,rows,ground){
  const repeat=/(?:noch einmal|nochmal|wiederhol|wortwörtlich|wortgetreu|genau so|noch mal|zitiere|erneut|identisch)/iu.test(t);
  if(!repeat){
   for(const b of rows.slice(-40).reverse()){
-   if(b.skip||norm(b.q)===question)continue;
-   if(b.once&&norm(b.a)===answer&&!singleUse(t)&&!question.split(/[^\p{L}\d]+/u).includes(answer))return 'Einmalige Antwort erneut geliefert';
+   if(norm(b.q)===question)continue;
+   // Compare locally without ever placing one-use content in the model packet.
+   if(b.once&&!b.u.withdrawn&&!b.x.withdrawn&&norm(b.a)===answer&&!singleUse(t)&&!question.split(/[^\p{L}\d]+/u).includes(answer))return 'Einmalige Antwort erneut geliefert';
+   if(b.skip)continue;
    if(answer.length>=60&&norm(b.a)===answer&&!context.includes(answer)&&![...terms(t)].some(w=>norm(b.q).includes(w)))return 'Identische frühere Antwort aus '+b.source;
   }
  }
@@ -11054,11 +11057,16 @@ function select(all,t,ref){
 }
 async function context(p,t,history=[]){
  if(!mediaRef.test(t)&&!Context211.mediaRelevant(t,history))return [];
+ const prior=CognitiveEngine.recentMedia(memory.turns,p);
+ if(!intent(t,prior,p)&&!addressed(t))return [];
  const all=await rows(p);
- const r=select(all,t,memory.turns.findLast(x=>x.project===p)?.cognition?.media);
+ const r=select(all,t,prior?.cognition?.media);
  return r?[view(r)]:[];
 }
-function intent(t,last){
+function addressed(t){
+ return mediaRef.test(t)&&/\b(?:mediengedächtnis|gespeichert\p{L}*|hochgeladen\p{L}*|angehängt\p{L}*|v(?:ersion)?\s*\d+)\b/iu.test(t);
+}
+function intent(t,last,project){
  const q=t.trim(),ref=last?.cognition?.media;
  if(!q||q.length>1800||/^(?:mediengedächtnis|speicher\p{L}*|merke|öffne|starte|entwickle|programmiere|erstelle|schreib\p{L}*|zeichne|generiere|bearbeite|ändere|lösche|recherchiere|nutze|verwende|mach (?:mir |ein ))\b|\b(?:studio|werkzeug|songtext|github|neues thema|themenwechsel|hintergrundbild)\b/iu.test(q))return null;
  const explicit=mediaRef.test(q);
@@ -11070,7 +11078,12 @@ function intent(t,last){
  if(!role&&/\b(?:erstelle|zeichne|generiere|speichere|öffne|lösche|programmiere|produziere|exportiere|render\p{L}*)\b/iu.test(q))return null;
  // A media noun is a subject, not a request. Require a directed operation,
  // a question about an artifact, or a reference in an actual media exchange.
- const operation=/^(?:bitte\s+)?(?:zeig\p{L}*|untersuche|analysier\p{L}*|betrachte|beschreib\p{L}*|schau\p{L}*|(?:kannst|könntest|würdest)\s+du)\b/iu.test(q);
+ if(project&&explicit&&!ref&&!addressed(q)){
+  const recent=CognitiveEngine.exchanges(memory.turns,project).slice(-3);
+  const scene=recent.findLastIndex(b=>!b.skip&&!b.once&&b.c.route==='Textentwurf'&&b.c.textFamily);
+  if(scene>=0&&recent.slice(scene+1).every(b=>!b.skip&&!b.once&&b.c.route==='Gespräch'))return null;
+ }
+ const operation=/^(?:bitte\s+)?(?:zeig\p{L}*|untersuche|analysier\p{L}*|betrachte|beschreib\p{L}*|schau\p{L}*)\b/iu.test(q)||/^(?:kannst|könntest|würdest) du\b[^.!?\n]*\b(?:zeigen|untersuchen|analysieren|beschreiben|erkennen|sehen|hören|ansehen)\b/iu.test(q);
  const question=/^(?:und |aber )?(?:was|wie|wo|wer|wen|welche\p{L}*|siehst|hörst|erkennst|zeigt|ist|sind)\b/iu.test(q)&&
   /(?:\b(?:auf|im|in|zeigt|siehst|hörst|erkennst|abgebildet|sichtbar|aufgenommen|findest|hältst|gefällt|meine\p{L}*|diese\p{L}*)\b)/iu.test(q);
  if(!role&&!operation&&!question&&!(follow&&(!explicit||elliptical||relatedQuestion||idea.test(q)&&change.test(q))))return null;
@@ -11168,7 +11181,7 @@ async function remove(p){
  await Storage.remove('memory',key(p));
  if((await rows(p)).length)throw Error('Löschen nicht bestätigt.');
 }
-return {save,context,turns,answer,report,remove,sources,rows,original,grounded,identify,hash,bind,principle:CognitiveEngine.principle,intent,select,classify,view,idea};
+return {save,context,turns,answer,report,remove,sources,rows,original,grounded,identify,hash,bind,principle:CognitiveEngine.principle,intent,addressed,select,classify,view,idea};
 })();
 async function analyzeMedia(t,emit,ref=null){
  const p=FidorlaProjects.id(),ctl=turnController(),signal=ctl.signal,turn=CognitiveEngine.track(signal);
@@ -13185,8 +13198,12 @@ function diagnosisPlan375(text){
  }
  return null;
 }
+function sourceInspection386(t){return SongRecall279.affirmative383(t,/\b(?:lies|untersuche|analysiere|prüfe|inspiziere)\b/iu)&&/\b(?:quellcode|quelltext|funktionsquellcode|werkzeugcode)\b/iu.test(t)&&!/\b(?:kein\p{L}*|ohne)\s+(?:den\s+)?quell(?:code|text)/iu.test(t);}
 function plan230(task){
-const diagnosis=diagnosisPlan375(task);if(diagnosis)return diagnosis;
+const diagnosis=diagnosisPlan375(task);if(diagnosis){
+ if(diagnosis.diagnostic&&diagnosis.goals.includes('source')&&sourceInspection386(task))return {...diagnosis,sourceInspection:true,goals:['inspect']};
+ return diagnosis;
+}
 const localRead383=SongRecall279.local383(task);
 if(localRead383)return {version:2,kind:'inspection',readOnly:true,noNew:true,goals:['inspect'],scope:'Lokaler Originalabruf oder exakte Textmessung, keine Produktion.'};
 if(Experience217.preferenceIntent(task))return {version:2,kind:'inspection',preferenceRead:true,readOnly:true,noNew:true,goals:['inspect'],scope:'Lokaler Präferenzbestand; keine historischen Ableitungen'};
@@ -13217,7 +13234,7 @@ const compareWorks=historyRead&&historyCompareIntent271(task);const chatRequired
 const chatIds=chatRequired?[...new Set([...task.matchAll(/\b(?:chat[- ]?eintrag|chat[- ]?id)\s*:?\s*(\d{1,9})\b/giu)].map(m=>Number(m[1])))]:[];
 const allVersions=historyRead&&/\b(?:alle|sämtlich\w*|jede\w*|vollständig\w*)\s+(?:(?:\d+|acht|sieben|sechs|fünf|vier|drei|zwei|gespeichert\w*)\s+){0,3}(?:werkversion\w*|arbeitsversion\w*|version\w*)\b/iu.test(task);
 const goals=kind==='integration'?['source','adapt','verify',...(standard?['qualify']:[]),...(practice?['practice']:[])]:kind==='repair'?['read_report','repair']:kind==='development'?['develop']:kind==='production'?['produce']:kind==='validation'?['test']:['inspect',...(chatRequired?['chat_originals']:[]),...(allVersions?['version_coverage']:[]),...(compareWorks?['compare_works','compare_originals']:[])];
-const sourceInspection=kind==='inspection'&&!historyRead&&SongRecall279.affirmative383(t,/\b(?:lies|untersuche|analysiere|prüfe|inspiziere)\b/iu)&&/\b(?:quellcode|quelltext|funktionsquellcode|werkzeugcode)\b/iu.test(t)&&!/\b(?:kein\p{L}*|ohne)\s+(?:den\s+)?quell(?:code|text)/iu.test(t);
+const sourceInspection=kind==='inspection'&&!historyRead&&sourceInspection386(t);
 return {version:2,kind,...(sourceInspection?{sourceInspection:true}:{}),...(historyRead?{historyRead:true}:{}),...(chatRequired?{chatRequired:true,chatIds}:{}),...(allVersions?{allVersions:true}:{}),...(compareWorks?{compareWorks:true,minWorks:2}:{}),...(transfer?{transfer:true}:{}),target:ids.length===1?ids[0]:null,noNew:historyRead||noNew||kind==='integration'||kind==='repair',readOnly,standard,practice,reuse,goals,scope:'Host-Regeln für technische Mindestnachweise; keine vollständige semantische oder UI-Abnahme'};
 }
 async function verifiedRepair236(id,project,signal){
@@ -14357,7 +14374,8 @@ const excerpt=result.searchMode==='literal-sollwert-141';
 return 'Lokaler Originalabruf · sprachliche Auswertung nicht verfügbar.\nIch gebe die bereits gefundenen '+(excerpt?'Quellenausschnitte':'Originalbeiträge')+' direkt wieder. Eine inhaltliche Bewertung oder Zusammenfassung ist damit nicht bestätigt.'+result.records.map(x=>'\n\n--- Chat-Eintrag '+x.id+' · '+(x.role==='user'?'Nutzer':'Fidorla')+(excerpt?' · Ausschnitt ab Zeichenoffset '+x.excerptOffset+' (0-basiert)':' · Original')+' ---\n'+x.text).join('');
 }
 function select(chat,p,t,maxChars=12500){
-const all=Array.isArray(chat?.turns)?chat.turns:[],rows=all.map((x,i)=>({id:i+1,role:x.role,project:x.project||'legacy',text:x.t??x.text})).filter(x=>x.project===p&&['user','assistant'].includes(x.role)&&safe(x.text)&&x.text.trim()&&!(x.role==='assistant'&&/^(?:Lokaler Originalabruf · sprachliche Auswertung nicht verfügbar\.|Die lokale Suche war erfolgreich, eine sprachliche Auswertung ist nicht verfügbar\.|Gedächtnisabruf · lokale IndexedDB-Lesung ·)/u.test(x.text.trim())));
+const all=Array.isArray(chat?.turns)?chat.turns:[],access=CognitiveEngine.contextAccess(all,p);
+const rows=all.map((x,i)=>({id:i+1,role:x.role,project:x.project||'legacy',text:x.t??x.text})).filter(x=>access.allowed(x.id-1)&&['user','assistant'].includes(x.role)&&safe(x.text)&&x.text.trim()&&!(x.role==='assistant'&&/^(?:Lokaler Originalabruf · sprachliche Auswertung nicht verfügbar\.|Die lokale Suche war erfolgreich, eine sprachliche Auswertung ist nicht verfügbar\.|Gedächtnisabruf · lokale IndexedDB-Lesung ·)/u.test(x.text.trim())));
 if(String(t).startsWith('literal-sollwert: ')){let literal;try{literal=JSON.parse(String(t).slice('literal-sollwert: '.length));}catch{throw Error('Ungültiger Literal-Suchauftrag');}if(typeof literal!=='string'||literal.length<1||literal.length>120||/[\r\n]/u.test(literal)||!safe(literal))throw Error('Ungültige Literal-Suchzeichenfolge');return literalReference141(rows,p,literal,maxChars);}
 const quotes=[...String(t).matchAll(/[„“"«]([^„“"»\n]{2,180})[“”"»]/gu)].map(x=>norm(x[1])).filter(Boolean);
 const ignored=new Set('erinnerst erinnerung erinnerungen gedächtnis ursprünglichen ursprünglicher ursprüngliche allerersten ersten erste früher damals wortlaut wortgetreu möglichst gespeicherten vorhandenen gesprächsverlauf suche tatsächlich tatsächlichen finde findest auftrag erstellung erstellen bitte mein meine meinen meiner deinem deiner deinen deine deinen unserem unseren unsere dich dazu dazu welchem welche welcher warum wie lautete rufe beide anschließend vergleiche vergleich songthematik bildprompt beschreibung song songtext antwort prompt ursprünglichen'.split(' '));
@@ -14367,7 +14385,10 @@ const earliest=/\b(?:allererst\w*|ursprünglich\w*|erstmalig\w*|frühest\w*)\b/i
 const anchors=scored.filter(x=>x.exact>0),ranked=scored.filter(x=>x.score>=1).sort((a,b)=>b.score-a.score||(earliest?a.i-b.i:b.i-a.i));
 const ids=new Set(),chosen=[];let size=0;
 function add(i){const x=rows[i];if(!x||ids.has(x.id)||chosen.length>=14)return;const cost=JSON.stringify(x).length;if(cost>maxChars-size)return;ids.add(x.id);chosen.push(x);size+=cost;}
-function around(i){if(rows[i]?.role==='assistant'&&rows[i-1]?.role==='user'&&rows[i-1].id===rows[i].id-1)add(i-1);add(i);if(rows[i]?.role==='user'&&rows[i+1]?.role==='assistant'&&rows[i+1].id===rows[i].id+1)add(i+1);}
+function around(i){
+ const other=access.partners.get(rows[i].id-1);
+ add(i);if(other!==undefined)add(rows.findIndex(r=>r.id===other+1));
+}
 // Explicit IDs and recent analyses outrank lexical overlap, including in long histories.
 const requested=[...new Set([...String(t).matchAll(/\bC([1-9]\d{0,7})\b/giu)].map(m=>Number(m[1])))].slice(0,14);
 if(requested.length){
@@ -14404,7 +14425,7 @@ if(!historical||/^(?:zuletzt ausgegebenes werk und ursprünglicher auftrag|urspr
 const omittedIds=[];let pairs=0;
 for(let i=recent.length-1;i>=0&&pairs<3;i--){
 const x=recent[i],u=recent[i-1];
-if(x.role!=='assistant'||!eligible(x)||u?.role!=='user'||u.id!==x.id-1)continue;
+if(x.role!=='assistant'||!eligible(x)||u?.role!=='user'||u.id!==x.id-1||access.partners.get(x.id-1)!==u.id-1)continue;
 const before=chosen.length;add(rows.indexOf(u));add(rows.indexOf(x));
 if(!ids.has(x.id))omittedIds.push(x.id);
 if(!ids.has(u.id))omittedIds.push(u.id);
@@ -14426,8 +14447,8 @@ return {scanned:rows.length,project:p,anchorHits:anchors.length,keywordHits:rank
 }
 function read(chat,p,id,limit=1){
 if(!Number.isSafeInteger(id)||id<1||!Number.isInteger(limit)||limit<1||limit>8)throw Error('Ungültige Chat-ID oder Seitengröße.');
-const all=Array.isArray(chat?.turns)?chat.turns:[],records=[],unavailable=[];let size=0,nextId=null;
-for(let i=id;i<id+limit;i++){const x=all[i-1],raw=x?.t??x?.text;if(!x||(x.project||'legacy')!==p||!safe(raw)||!['user','assistant'].includes(x.role)||!raw.trim()){unavailable.push(i);continue;}const row={id:i,role:x.role,project:p,text:raw},cost=JSON.stringify(row).length;if(cost>12500){unavailable.push(i);continue;}if(size+cost>12500){nextId=i;break;}records.push(row);size+=cost;}
+const all=Array.isArray(chat?.turns)?chat.turns:[],access=CognitiveEngine.contextAccess(all,p),records=[],unavailable=[];let size=0,nextId=null;
+for(let i=id;i<id+limit;i++){const x=all[i-1],raw=x?.t??x?.text;if(!access.allowed(i-1)||!safe(raw)||!['user','assistant'].includes(x.role)||!raw.trim()){unavailable.push(i);continue;}const row={id:i,role:x.role,project:p,text:raw},cost=JSON.stringify(row).length;if(cost>12500){unavailable.push(i);continue;}if(size+cost>12500){nextId=i;break;}records.push(row);size+=cost;}
 return {project:p,records,unavailable,nextId,scope:'Ungekürzte lesbare Originalbeiträge aus dem aktuellen Projekt. Nicht verfügbare IDs sind kein Beweis für Löschung oder Nichtexistenz.'};
 }
 async function reply(t,p,signal){
@@ -19912,7 +19933,7 @@ if(direct&&!literal&&!patch&&!continuing){
 const mediaTurn=direct&&!continuing&&!literal&&!lookup&&!patch?CognitiveEngine.recentMedia(memory.turns,capture274.project):null;
 if(direct&&!continuing&&!literal&&!lookup&&!patch&&(!mode||['Nutzerangabe','Nutzerfrage'].includes(mode)||mode==='Selbstgespräch'&&CognitiveEngine.mediaRef.test(t))&&
    (mediaTurn||CognitiveEngine.mediaRef.test(t))){
- const mediaIntent=Media202.intent(t,mediaTurn);
+ const mediaIntent=Media202.intent(t,mediaTurn,capture274.project);
  if(mediaIntent&&await analyzeMedia(t,emit,mediaIntent))return;
 }
 if(mode){
@@ -19932,10 +19953,11 @@ if(mode){
  finally{busy=false;$('send').disabled=false;$('stopGen').hidden=true;status('Bereit');Voice.done()}
  return;
 }
-if(standalone&&!accepting&&last?.cognition?.stalled&&memory.turns.at(-1)===last&&
- memory.turns.at(-2)?.t===t&&last.cognition.rejections?.length){
+const failedTurn=memory.turns[lastIndex];
+if(standalone&&!accepting&&failedTurn?.cognition?.stalled&&!failedTurn.withdrawn&&memory.turns.at(-1)===failedTurn&&
+ memory.turns.at(-2)?.t===t&&failedTurn.cognition.rejections?.length){
  const turn=capture274.cognition;
- turn.stalled=true;turn.rejections=last.cognition.rejections;turn.route='Rückfrage';
+ turn.stalled=true;turn.rejections=failedTurn.cognition.rejections;turn.route='Rückfrage';
  turn.local.push('Gleiche Anfrage nach gescheitertem Aktionsvertrag erkannt. Kein erneuter Planungsaufruf.');
  $('prompt').value='';emit('user',Vault.redact(t),false);
  emit('assistant','Der Funktionsplan blieb ungültig. Bitte nenne den gewünschten ersten Schritt und das Ziel. Es wurde keine Aktion aus dem Plan ausgeführt.',false);
@@ -19980,7 +20002,7 @@ if(purpose&&!Scope299.receiptIntent(t)&&!CurrentAudit298.candidate(t)&&!Scope299
    const previous=memory.turns.findLast(x=>x.project===p&&x.cognition?.failedKinds?.some(k=>tests.some(r=>r.kind===k)));
    const packet={currentUserMessage:t,history,userRules:rules};
    if(source)packet.textSource={root:turn.rootMessage,source:turn.source};
-   if(!source&&mediaTurn?.cognition?.media&&(bridge||CognitiveEngine.mediaRef.test(t)&&/\b(?:diesem|letzten|vorigen|obigen|dem|meinem|gerade|eben)\b/iu.test(t))){
+   if(!source&&(Media202.addressed(t)||mediaTurn?.cognition?.media&&(bridge||CognitiveEngine.mediaRef.test(t)&&/\b(?:diesem|letzten|vorigen|obigen|dem|meinem|gerade|eben)\b/iu.test(t)))){
     const all=await Media202.rows(p);
     const r=Media202.select(all,t,mediaTurn?.cognition?.media);
     if(r){
