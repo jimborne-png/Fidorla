@@ -10584,15 +10584,25 @@ async function previousExecution(q,rows,p,turn,owner){
  const command=t.toLowerCase().replace(/[.!? ]+$/u,'');
  const report=/^(?:fehlerdiagnose|werkzeugnachweis|werkzeugkettennachweis|selbstreparaturstatus|selbstreparatur)$/u.test(command);
  const query=/^(?:(?:und|aber|also|denn|bitte|sag mal)[ ,]+)*(?:was|wie|warum|wieso|weshalb|welch\p{L}*|hast|wurde|war|kannst|ist|konntest|erklär\p{L}*|zeig\p{L}*|woher|woran|hattest|ging|gibt|wo|warst|weißt|liest|prüfe|lies)\b/iu.test(t);
+ let related=false;
  if(!report){
   const refers=/\b(?:dabei|dazu|damit|daran|gerade|soeben|eben|das|es|diese\p{L}*|letzte\p{L}*|vorher\p{L}*|selbst|wirklich|du)\b/iu.test(t);
   const event=/\b(?:untersucht|analysiert|geprüft|ausgeführt|aufgerufen|heraus|schief|geklappt|gescheitert|fehlgeschlagen|gemacht|getan|verwendet|benutzt|eigenleistung|gespeichert|gemerkt|hinterlegt|zurückgelesen|nachgesehen|getestet|erledigt)\b|ergebnis|rückgabe|nachweis|fehler|aufruf|untersuchung|übertragung/iu.test(t);
   const adjacent=/^(?:und |aber )?(?:wirklich|sicher|hat (?:das|es) (?:funktioniert|geklappt)|welche methode|mit welchem werkzeug|wo genau|was kam heraus|mit welchem ergebnis|bitte zurücklesen|lies (?:das|es) (?:bitte )?zurück)[.!? ]*$/iu.test(t);
-  const related=/\b(?:dieselbe|gleiche|eben|gerade|zuvor|vorhin|letzte)\w*\b/iu.test(t)&&/\b(?:methode|aufruf|zugriff|abgerufen|gelesen|ausgeführt|verfahren)\w*\b/iu.test(t);
+  related=/\b(?:dieselbe|gleiche|eben|gerade|zuvor|vorhin|letzte)\w*\b/iu.test(t)&&/\b(?:methode|aufruf|zugriff|abgerufen|gelesen|ausgeführt|verfahren)\w*\b/iu.test(t);
   if(!explicit&&!adjacent&&!related&&(!query||!refers||!event||/\b(?:stattdessen|morgen|generell|allgemein|üblicherweise)\b/iu.test(t)))return;
  }
- let row=report?lastEvent(rows,p,command):explicit?rows[Number(explicit[1])-1]:rows.findLast(x=>(x.project||'legacy')===p);
- if(explicit&&row?.role==='user')row=rows[Number(explicit[1])];
+ const last=rows.findLast(x=>(x.project||'legacy')===p);
+ // C references can be the data read by an operation or the turn that
+ // performed it. Require the actual receipt before choosing the former.
+ const positions=last?.cognition?.executions?.at(-1)?.page?.ids;
+ const pageReference=explicit&&related&&positions?.length&&[...t.matchAll(/\bC(\d+)\b/giu)].every(m=>positions.includes(+m[1]));
+ let row=report?lastEvent(rows,p,command):explicit&&!pageReference?rows[Number(explicit[1])-1]:last;
+ if(explicit&&row?.role==='user'){
+  const pos=Number(explicit[1])-1;
+  if((row.project||'legacy')!==p||row.withdrawn||row.kind==='once')return;
+  row=rows[contextAccess(rows,p).partners.get(pos)];
+ }
  if(!row||row.role!=='assistant'||row.withdrawn||row.cognition?.cancelled||row.cognition?.project!==p)return;
  if(!description(row.cognition)&&row.cognition.refersTo)row=rows.findLast(x=>x.role==='assistant'&&x.requestId===row.cognition.refersTo&&x.cognition?.project===p);
  const d=row?.cognition;
@@ -14511,7 +14521,13 @@ function pageSpec(t,rows,p){
  if(limit<1||limit>8)return null;
  if(relative[4])return {id:Number(relative[4])+Number(relative[3]==='nach'),limit};
  if(!relative[1]&&!/\b(?:weitere|folgende)\b/u.test(q))return null;
- const x=rows.findLast(x=>(x.project||'legacy')===p),d=x?.cognition,e=d?.executions?.at(-1);
+ let x=rows.findLast(x=>(x.project||'legacy')===p);
+ const link=x?.cognition?.refersTo;
+ if(link&&!x.cognition.executions?.length&&x.role==='assistant'&&x.cognition.previousExecution?.requestId===link&&
+    x.cognition.previousExecution?.method==='chat_read'&&CognitiveEngine.contextAccess(rows,p).allowed(rows.indexOf(x))){
+  x=rows.findLast(r=>r.role==='assistant'&&r.requestId===link&&(r.project||'legacy')===p);
+ }
+ const d=x?.cognition,e=d?.executions?.at(-1);
  if(x?.role!=='assistant'||x.withdrawn||d?.project!==p||!d.requestId||x.requestId!==d.requestId||
     d.scope==='once'||d.cancelled||d.stalled||d.failure||e?.state!=='Rückgabe bestätigt'||
     !e.id||e.toolId!=='host:memory'||e.method!=='chat_read')return null;
@@ -14538,7 +14554,7 @@ async function pageReply(spec,p,signal){
   }
   const stored=(await Storage.get('memory','chat'))?.value?.turns||[];guard();
   const access=CognitiveEngine.contextAccess(stored,p);
-  if(!page?.ids?.length||page.ids.length>8||!page.ids.every(n=>Number.isSafeInteger(n)&&access.allowed(n-1)))return 'Ab welcher C-Position soll ich weiterlesen?';
+  if(!Array.isArray(page?.ids)||!page.ids.length||page.ids.length>8||!page.ids.every(n=>Number.isSafeInteger(n)&&access.allowed(n-1)))return 'Ab welcher C-Position soll ich weiterlesen?';
   id=page.nextId;
   if(id===null)return 'Der letzte Abruf erreichte das damalige Ende des Projektverlaufs.';
   const scanned=[...page.ids,...(page.unavailable||[])];

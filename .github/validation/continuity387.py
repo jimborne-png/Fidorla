@@ -81,9 +81,12 @@ def pages(path):
     assert one['id']!=two['id']
     page('Noch vier weitere Einträge.',35,38)
     page('Die folgenden fünf Chatbeiträge nach C200.',201,205)
-    page('Gib mir C5691 im Wortlaut.',5691,5691)
+    prior=page('Gib mir C5691 im Wortlaut.',5691,5691)
+    ref=h.ev("""()=>T.CognitiveEngine.previousExecution('Welche Methode hat gerade C5691 gelesen?',T.rows,'legacy',T.CognitiveEngine.begin('legacy'))""")
+    assert ref['id']==prior['id'] and 'Archiv Nummer' not in str(ref)
     row,calls=h.submit('Welche Methode?','Der Host hat einen Leseaufruf bestätigt.')
     assert calls and 'chat_read' in str(calls) and 'Archiv Nummer' not in str(calls),str(calls)[:550]
+    page('Zwei weitere Einträge bitte.',5692,5693)
     print('PASS 4/5/6/7/11/13 actual host, stable references, next pages across restart, local payload stays private')
     assert h.ev("""()=>['C17 ist ein Bahnhof','Mal sehen','Die nächsten drei Aufgaben','Lösche C5','Lies C6 und analysiere die Sprache','Weiter'].every(q=>!lab.Recall268.pageSpec(q,T.rows,'legacy'))""")
     rows=history(30)
