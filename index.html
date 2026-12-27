@@ -7858,6 +7858,10 @@ async function proven(rows,p,source){
  const descriptor=Host220.catalog([]).find(x=>x.id===e.toolId&&x.methods.includes(e.method));
  const contract=descriptor?.contracts?.[e.method];
  if(!contract||!contract.output||e.methodEvidence!==await sha256Text(JSON.stringify(contract)))return null;
+ if(e.orderId){
+  const order=(await Storage.get('memory','order230:'+p+':'+e.orderId))?.value;
+  if(order?.id!==e.orderId||!order.receipts?.some(x=>x.id===e.id&&x.toolId===e.toolId&&x.method===e.method&&x.chatRequestId===source.requestId))return null;
+ }
  if(e.page){
   const access=CognitiveEngine.contextAccess(rows,p);
   if(!e.page.ids?.length||!e.page.ids.every(id=>access.allowed(id-1)))return null;
@@ -7880,24 +7884,25 @@ async function rememberMethod(p,signal){
   question,feedback:toolId+' / '+method,status:'Bestätigte lokale Rückgabe, Eignung im neuen Auftrag prüfen',time:Date.now()};
  if(v.practice.some(x=>x.source?.receiptId===source.receiptId))return 'Diese Methodenerfahrung ist bereits gespeichert.';
  if(v.practice.length>=20)return 'Der Praxisspeicher ist belegt. Keine bestehende Erfahrung überschrieben.';
- if(!await proven((await Storage.get('memory','chat'))?.value?.turns||[],p,source))return 'Der Nachweis ist nicht mehr verfügbar. Keine Speicherung.';
+ if((await Storage.get('memory','core217:learning-enabled'))?.value===false||!await proven((await Storage.get('memory','chat'))?.value?.turns||[],p,source))return 'Der Nachweis ist nicht mehr verfügbar. Keine Speicherung.';
  v.practice.unshift(entry);await save(p,v,signal);guard(p,signal);
  if(!(await read(p)).practice.some(x=>JSON.stringify(x)===JSON.stringify(entry)))throw Error('Rücklesen nicht bestätigt.');
  const turn=CognitiveEngine.track(signal);
  if(turn)turn.effects.push('Bedingte Methodenerfahrung zurückgelesen · '+entry.id);
  return 'Bedingte Methodenerfahrung gespeichert und zurückgelesen · '+entry.feedback+' · '+entry.id+'. Transfer offen.';
 }
-async function methodHints(q,p,v,signal){
+async function methodHints(q,p,v){
  if(privatePractice275(q)||CognitiveEngine.singleUse(q)||/\b(?:nicht|ohne|keine?|niemals)\b/iu.test(q))return [];
  const candidates=v.practice.filter(x=>x?.kind==='lesson275'&&x.source?.receiptId&&x.id&&x.time<=Date.now()&&Date.now()-x.time<90*DAY);
  if(!candidates.length||(await Storage.get('memory','core217:learning-enabled'))?.value===false)return [];
+ const relevant=candidates.filter(x=>x.method==='chat_read'?/\bC[1-9]\d*\b|chat(?:verlauf|eintr|beitr|_read)|gesprächsbeitr/iu.test(q):
+  x.toolId==='host:text'&&Context211.relevance(q,[x.method,x.question])>0);
+ if(!relevant.length)return [];
  const rows=(await Storage.get('memory','chat'))?.value?.turns||[],out=[],seen=new Set();
- for(const x of candidates){
+ for(const x of relevant){
   const proof=await proven(rows,p,x.source);
   if(!proof||proof.method!==x.method||proof.toolId!==x.toolId||seen.has(x.method))continue;
   const {toolId,method,contract}=proof;
-  const match=Context211.relevance(q,[method,contract])||method==='chat_read'&&/\bC[1-9]\d*\b|chat(?:verlauf|eintr|beitr)|gesprächsbeitr/iu.test(q);
-  if(!match)continue;
   out.push({toolId,method,condition:String(contract.output).slice(0,160),status:'Früher bestätigt, Eignung und Freigabe neu prüfen'});
   seen.add(method);
   if(out.length>=2)break;
@@ -7905,7 +7910,7 @@ async function methodHints(q,p,v,signal){
  return out;
 }
 async function practiceContext(q,p){
- const v=await read(p),ordinary=v.practice.filter(x=>!x.source?.receiptId);
+ const v=await read(p),ordinary=v.practice.filter(x=>!x?.source?.receiptId);
  return [...await methodHints(q,p,v),...lessonMatch275(q,ordinary),...practiceMatch(q,ordinary.filter(x=>x.kind!=='lesson275'))].slice(0,2);
 }
 function confirmation(t){return /^(?:das (?:ist|war) richtig|(?:genau )?so (?:ist es richtig|stimmt es)|genau so|das passt|perfekt|korrekt,? (?:merke|merk) dir (?:das|die antwort))[.! ]*$/iu.test(t.trim());}
@@ -10593,7 +10598,7 @@ async function previousExecution(q,rows,p,turn,owner){
  const d=row?.cognition;
  if(!d||!d.requestId||d.requestId!==row.requestId||row.withdrawn||d.cancelled||d.project!==p||!description(d))return;
  const u=rows.findLast(x=>x.role==='user'&&x.requestId===d.requestId&&(x.project||'legacy')===p);
- if(!u||u.withdrawn||d.scope==='once'||singleUse(u.t??u.text)||d.stalled||d.declined)return;
+ if(!u||u.withdrawn||u.kind==='once'||row.kind==='once'||d.scope==='once'||singleUse(u.t??u.text)||d.stalled||d.declined)return;
  const e=d.executions?.at(-1);
  const info={requestId:d.requestId,orderId:d.orderId,orderState:d.orderState,failure:d.failure};
  if(d.memoryProofs)info.memory=await memoryRead(d,p,owner);
@@ -10602,7 +10607,10 @@ async function previousExecution(q,rows,p,turn,owner){
   Object.assign(info,{id,toolId,method,state,contract,share,outcome});
   // No result, range or local payload is shared here.
   if(e.page&&share!=='local'&&!d.localRecall)info.readCount=e.page.ids.length;
-  if(id&&e.sourceHash){
+  if(id&&e.sourceHash&&toolId==='host:text'){
+   const k=Host220.catalog([]).find(x=>x.id===toolId)?.contracts?.[method];
+   if(!k||!e.inputHash||e.methodEvidence!==await sha256Text(JSON.stringify(k)))return;
+  }else if(id&&e.sourceHash){
    const rec=await Storage.get('memory','core210:invoke-receipt:'+id+':'+p),v=rec?.value;
    if(rec?.chatRequestId!==d.requestId||rec.orderId!==e.orderId||v?.id!==id||v.method!==method||v.toolId!==toolId||
       v.version!==e.version||v.sourceHash!==e.sourceHash||v.inputHash!==e.inputHash)return;
@@ -14490,25 +14498,25 @@ const direct=t=>String(t).trim().match(/^chat-eintrag\s*:\s*(\d{1,9})[.! ]*$/iu)
 // assistant's text as a receipt or turn a page request into a chain resume.
 function pageSpec(t,rows,p){
  if(!safe(t)||t.length>240)return null;
- const q=norm(t.replace(/[–—-]/gu,' bis ')).replace(/^(?:(?:und|dann|bitte|nun|jetzt|anschließend|noch|zeige?|gib|lies|hole?|liste|nenne|mir|kannst du|könntest du|ich möchte|die|den|das)\s+)+/u,'')
+ const q=norm(t.replace(/(\bC\d+)\s*[–—-]\s*(?=C?\d)/giu,'$1 bis ')).replace(/^(?:(?:und|dann|bitte|nun|jetzt|anschließend|noch|zeige?|gib|lies|hole?|liste|nenne|mir|kannst du|könntest du|ich möchte|die|den|das)\s+)+/u,'')
   .replace(/(?:\s+(?:bitte|sehen|zeigen|lesen|vorlesen|anzeigen|ausgeben|im original|im wortlaut|erneut|noch einmal))+$/u,'');
- let m=q.match(/^(?:(?:chat\s*)?(?:eintrag|beitrag|nachricht|beiträge|einträge)\s+)?c([1-9]\d{0,7})(?:\s+bis\s+c?([1-9]\d{0,7}))?$/u);
+ const m=q.match(/^(?:(?:chat\s*)?(?:eintrag|beitrag|nachricht|beiträge|einträge)\s+)?c([1-9]\d{0,7})(?:\s+bis\s+c?([1-9]\d{0,7}))?$/u);
  if(m&&(!/^c\d+$/u.test(norm(t))||m[2])){
   const id=+m[1],limit=(+m[2]||id)-id+1;
   return limit>=1&&limit<=8?{id,limit}:null;
  }
- m=q.match(/^(?:(nächste[nrs]?|folgende[nrs]?|weitere[nrs]?)\s+)?(\d{1,2}|ein[en]?|zwei|drei|vier|fünf|sechs|sieben|acht)(?:\s+(?:weitere|folgende))?(?:\s+(?:chat\s*)?(?:beiträge|einträge|nachrichten|zeilen))?(?:\s+(nach|ab|von)\s+c([1-9]\d{0,7}))?$/u);
- if(!m)return null;
- const limit=Number(m[2])||['','ein','zwei','drei','vier','fünf','sechs','sieben','acht'].indexOf(m[2].replace(/^ein[en]$/,'ein'));
+ const relative=q.match(/^(?:(nächste[nrs]?|folgende[nrs]?|weitere[nrs]?)\s+)?(\d{1,2}|ein[en]?|zwei|drei|vier|fünf|sechs|sieben|acht)(?:\s+(?:weitere|folgende))?(?:\s+(?:chat\s*)?(?:beiträge|einträge|nachrichten|zeilen))?(?:\s+(nach|ab|von)\s+c([1-9]\d{0,7}))?$/u);
+ if(!relative)return null;
+ const limit=Number(relative[2])||['','ein','zwei','drei','vier','fünf','sechs','sieben','acht'].indexOf(relative[2].replace(/^ein[en]$/,'ein'));
  if(limit<1||limit>8)return null;
- if(m[4])return {id:Number(m[4])+Number(m[3]==='nach'),limit};
- if(!m[1]&&!/\b(?:weitere|folgende)\b/u.test(q))return null;
+ if(relative[4])return {id:Number(relative[4])+Number(relative[3]==='nach'),limit};
+ if(!relative[1]&&!/\b(?:weitere|folgende)\b/u.test(q))return null;
  const x=rows.findLast(x=>(x.project||'legacy')===p),d=x?.cognition,e=d?.executions?.at(-1);
  if(x?.role!=='assistant'||x.withdrawn||d?.project!==p||!d.requestId||x.requestId!==d.requestId||
     d.scope==='once'||d.cancelled||d.stalled||d.failure||e?.state!=='Rückgabe bestätigt'||
     !e.id||e.toolId!=='host:memory'||e.method!=='chat_read')return null;
  const u=rows.findLast(r=>r.role==='user'&&r.requestId===d.requestId&&(r.project||'legacy')===p);
- if(!u||u.withdrawn||CognitiveEngine.singleUse(u.t??u.text))return null;
+ if(!u||u.withdrawn||u.kind==='once'||x.kind==='once'||CognitiveEngine.singleUse(u.t??u.text))return null;
  return {limit,previous:e,requestId:d.requestId};
 }
 async function pageReply(spec,p,signal){
@@ -14525,13 +14533,17 @@ async function pageReply(spec,p,signal){
    const old=order.observations?.find(same)?.result;
    if(!page&&old?.project===p&&old.records?.length){
     const ids=old.records.map(r=>r.id);
-    page={ids,nextId:old.nextId??Math.max(...ids,...(old.unavailable||[]))+1};
+    page={ids,unavailable:old.unavailable,nextId:old.nextId??Math.max(...ids,...(old.unavailable||[]))+1};
    }
   }
-  if(!page?.ids?.length||!page.ids.every(Number.isSafeInteger))return 'Ab welcher C-Position soll ich weiterlesen?';
+  const stored=(await Storage.get('memory','chat'))?.value?.turns||[];guard();
+  const access=CognitiveEngine.contextAccess(stored,p);
+  if(!page?.ids?.length||page.ids.length>8||!page.ids.every(n=>Number.isSafeInteger(n)&&access.allowed(n-1)))return 'Ab welcher C-Position soll ich weiterlesen?';
   id=page.nextId;
   if(id===null)return 'Der letzte Abruf erreichte das damalige Ende des Projektverlaufs.';
-  if(!Number.isSafeInteger(id)||id<=Math.max(...page.ids))return 'Die nächste Position ist nicht eindeutig belegt.';
+  const scanned=[...page.ids,...(page.unavailable||[])];
+  if(!Number.isSafeInteger(id)||scanned.length>8||!scanned.every(n=>Number.isSafeInteger(n)&&n>0)||
+     new Set(scanned).size!==scanned.length||id!==Math.max(...scanned)+1||id-Math.min(...scanned)!==scanned.length)return 'Die nächste Position ist nicht eindeutig belegt.';
   if(turn)turn.refersTo=spec.requestId;
  }
  const r=await Host220.invoke('host:memory','chat_read',{id,limit:spec.limit},signal,p);guard();
@@ -14543,9 +14555,10 @@ async function pageReply(spec,p,signal){
 }
 function recentSpec(t){
 const q=String(t??'').trim();
-if(!/^(?:(?:bitte|jetzt|nun)\s+)*(?:zeig\w*|gib|liste|lies|nenne|wiederhole|ruf\w*)\b/iu.test(q))return null;
-const m=q.match(/\b(?:letzte[nrms]?|jüngste[nrms]?)\s+(?:(\d{1,2}|ein(?:e|en)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|dreizehn|vierzehn|fünfzehn|sechzehn|siebzehn|achtzehn|neunzehn|zwanzig)\s+)?(?:(?:deine[nrms]?|eigene[nrms]?|gespeicherte[nrms]?|chat[ -]?)\s*)*(?:nachrichten|antworten|chatantworten|chatbeiträge|beiträge)\b/iu);
-if(!m||/\bund\s+(?:überarbeite|bewerte|analysiere|fasse|übersetze|lösche|speichere)\b/iu.test(q))return null;
+const request=/^(?:(?:bitte|jetzt|nun|mir|kannst du|könntest du|würdest du)\s+)*(?:zeig\w*|gib|liste|lies|nenne|wiederhole|ruf\w*)\b/iu.test(q);
+if(!request&&!/^(?:(?:bitte|mir|kannst du|könntest du|würdest du|die|meine|deine)\s+)*letzte\w*\s+(?:\w+\s+)?(?:chat[ -]?)?(?:nachrichten|antworten|beiträge|einträge)(?:\s+(?:vorlesen|zeigen|ausgeben|bitte|wiedergeben))*[.!? ]*$/iu.test(q))return null;
+const m=q.match(/\b(?:letzte[nrms]?|jüngste[nrms]?)\s+(?:(\d{1,2}|ein(?:e|en)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|dreizehn|vierzehn|fünfzehn|sechzehn|siebzehn|achtzehn|neunzehn|zwanzig)\s+)?(?:(?:deine[nrms]?|eigene[nrms]?|gespeicherte[nrms]?|chat[ -]?)\s*)*(?:nachrichten|antworten|chatantworten|chatbeiträge|beiträge|einträge)\b/iu);
+if(!m||!/^(?:\s+(?:aus (?:dem|unserem) (?:chat|gespräch|verlauf)|im (?:wortlaut|original)|bitte|wortgetreu|anzeigen|geben|zeigen|ausgeben|wiedergeben|vorlesen|auf|ab))*[.!? ]*$/iu.test(q.slice(m.index+m[0].length)))return null;
 const n=m[1]?.toLowerCase(),nums=['','ein','zwei','drei','vier','fünf','sechs','sieben','acht','neun','zehn','elf','zwölf','dreizehn','vierzehn','fünfzehn','sechzehn','siebzehn','achtzehn','neunzehn','zwanzig'];
 const count=n?(/^\d+$/.test(n)?Number(n):/^ein/.test(n)?1:nums.indexOf(n)):1;
 if(count<1||count>50)return null;
@@ -14592,6 +14605,7 @@ const q=String(t??'').trim();
 if(direct(q))return true;
 if(safe(q)&&/^(?:bitte )?(?:zeige?|lies|hole|suche|gib mir)\b[^.!?\n]{0,80}\bC[1-9]\d{0,7}[.!? ]*$/iu.test(q))return true;
 if(safe(q)&&(relativeCompare274(q)||recentSpec(q)||firstVisualSpec(q)))return true;
+if(safe(q)&&/^(?:bitte )?(?:zeige?|gib|lies|liste)\b[^.!?\n]*\b(?:chatbeiträge|nachrichten|beiträge)\s+(?:zu|zum|zur|über|mit)\s+[^.!?\n]+[.!? ]*$/iu.test(q)&&!/\bund\b/iu.test(q))return true;
 if(!q||q.length>12000||!safe(q)||/^(?:host-aufruf|hostaufruf|werkzeug\w*|merke(?: dir)?|speichere|lösche|implementiere|entwickle|programmiere)\b/iu.test(q))return false;
 if(/(?:^|[.!?;\n]\s*)(?:(?:bitte|anschließend|danach)\s+)*(?:implementiere|programmiere|lösche|überschreibe|installiere|migriere|entwickle|speichere)\b/iu.test(q))return false;
 const historical=/\b(?:allererst\w*|ursprünglich\w*|früher\w*|damals|erstmalig\w*|erst\w*\s+(?:bildprompt|prompt|auftrag|entwurf|version)|gespeichert\w*|bisherig\w*|vorherig\w*|letzte[nrms]?|jüngste[nrms]?|zuletzt|gesprächsverlauf|gedächtnis)\b/iu.test(q);
@@ -20135,7 +20149,7 @@ if(build){
 const lastIndex=memory.turns.findLastIndex(x=>x.role==='assistant'&&(x.project||'legacy')===capture274.project);
 const last=lastIndex>=0&&CognitiveEngine.contextAccess(memory.turns,capture274.project).allowed(lastIndex)?memory.turns[lastIndex]:null;
 const direct=standalone&&!accepting;
-if(direct&&!confirmed&&!mediaFile&&Education270.methodRequest(t)){
+if(direct&&Education270.methodRequest(t)){
  const ctl=turnController();busy=true;capture274.privateContext=true;capture274.cognition.localDisplay=true;
  $('prompt').value='';$('send').disabled=true;
  try{
@@ -20146,7 +20160,7 @@ if(direct&&!confirmed&&!mediaFile&&Education270.methodRequest(t)){
  finally{busy=false;$('send').disabled=false;status('Bereit');Voice.done();}
  return;
 }
-const page=direct&&!confirmed&&!mediaFile?Recall268.pageSpec(t,memory.turns,capture274.project):null;
+const page=direct?Recall268.pageSpec(t,memory.turns,capture274.project):null;
 if(page){
  const ctl=turnController(),p=capture274.project;
  busy=true;$('prompt').value='';$('send').disabled=true;capture274.privateContext=true;
