@@ -54,11 +54,41 @@ def pages(path):
     assert not calls and 'Archiv Nummer 28.' in row['t'] and 'Archiv Nummer 27.' not in row['t'],row['t'][:210]
     print('PASS chronological vs topical search and retry')
 
+
+def experience(path):
+    seed(history(60))
+    target='Zum Chatbeitrag C47?'
+    assert not h.ev("q=>lab.Education270.practiceContext(q,'legacy')",target)
+    e=page('Lies C5 bis C8',5,8)
+    row,calls=h.submit('Merke dir diese Vorgehensweise für ähnliche Aufgaben.',approve=[True])
+    assert not calls and 'zurückgelesen' in row.get('localDisplay',row['t']),row
+    h.browser.close()
+    h.boot(path,app)
+    lesson=h.ev("async()=>(await lab.Education270.read('legacy')).practice[0]")
+    assert lesson['source']['receiptId']==e['id'] and 'Archiv Nummer' not in str(lesson),lesson
+    assert not h.ev("()=>lab.Education270.practiceContext('Finde eine Farbe für die Kuppel','legacy')")
+    assert not h.ev("q=>lab.Education270.practiceContext(q,'neu')",target)
+    # Independent host execution with a different target from the learning example.
+    check=h.ev("""async q=>{
+       const [hint]=await lab.Education270.practiceContext(q,'legacy');
+       if(!hint)throw Error('Missing conditional suggestion');
+       const r=await lab.Host220.invoke(hint.toolId,hint.method,{id:47,limit:1},new AbortController().signal,'legacy');
+       return r.result.records.map(x=>[x.id,x.text])
+    }""",target)
+    assert check==[[47,'Archiv Nummer 47.']],check
+    row,calls=h.submit(target,'Eine registrierte Lesemethode ist verfügbar.')
+    assert calls and 'practice270' in str(calls) and 'chat_read' in str(calls),str(calls)[:660]
+    assert 'Archiv Nummer 5.' not in str(calls)
+    h.ev("""async()=>{const r=await T.Storage.get('memory','chat');r.value.turns[4].withdrawn=true;await T.Storage.put('memory',r)}""")
+    assert not h.ev("q=>lab.Education270.practiceContext(q,'legacy')",target)
+    print('PASS 8/9 explicit method consent, persisted hint, new lookup and negative controls, withdrawn source invalidates suggestion')
+
 with sync_playwright() as pw, tempfile.TemporaryDirectory() as path:
     h.pw=pw
     h.boot(path,app)
     try:
         pages(path)
+        experience(path)
         assert not h.errors,h.errors
     finally:
         h.browser.close()
