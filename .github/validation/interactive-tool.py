@@ -1773,6 +1773,10 @@ def single_local(path):
 def recall_transfer(path):
     """Real IndexedDB and UI. Only a simulated provider sees the bounded prompt."""
     import re
+    # Keep intercepted provider traffic separate from unrelated zero-POST checks.
+    h=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(h)
+    h.pw=pw
     app=src.replace('return {editTarget,creativeSelectTool',
         'window.education=Education270;window.recall=Recall268;return {editTarget,creativeSelectTool')
     rows=[dict(role='user' if i%2 else 'assistant',project='legacy',
@@ -1812,6 +1816,12 @@ def recall_transfer(path):
         assert not h.ev("()=>education.practiceContext('Nachricht C3','anderes-projekt')")
         print('Confirmed source, linked reflection, consent, persisted hint, unrelated and foreign controls OK',flush=True)
 
+        row,calls=h.submit('Was weißt du über unsere gespeicherten Gesprächsbeiträge?', 'Der lokale Projektverlauf ist dafür die mögliche Quelle.')
+        ctx=calls[0][0]['context']
+        assert ctx['profile211']=='recall' and ctx['practice270'][0]['method']=='chat_read',list(ctx)
+        assert any('chat_read' in d['methods'] for d in ctx['callableTools'])
+        assert not row['cognition'].get('executions')
+        print('General recall received method hint and registry without implicit execution OK',flush=True)
         # The intercepted decision depends on both the received hint and the live contract.
         # Neither the source receipt nor any stored text is needed for it.
         packets=[]
@@ -1877,6 +1887,7 @@ def recall_transfer(path):
         assert not h.ev("()=>education.practiceContext('Beitrag C42','legacy')")
         row,calls=h.submit('Merke dir die Methode aus C5702.')
         assert not calls and 'Keine Speicherung' in display(row)
+        assert not h.errors,h.errors
         print('Narrow scope, wrong reference and method, refusal, missing columns, ordinary originals, explicit older source and withdrawal OK',flush=True)
     finally:
         h.browser.close()
