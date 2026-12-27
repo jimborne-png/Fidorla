@@ -14580,6 +14580,12 @@ const direct=t=>String(t).trim().match(/^chat-eintrag\s*:\s*(\d{1,9})[.! ]*$/iu)
 // meaning only next to a confirmed, project-bound page. Never parse an
 // assistant's text as a receipt or turn a page request into a chain resume.
 const quantities=['','ein','zwei','drei','vier','fünf','sechs','sieben','acht'];
+const labels={role:'Rolle',characters:'Zeichen',words:'Wörter',text:'Wortlaut'};
+function validColumns(cols){
+ return Array.isArray(cols)&&cols.length>0&&cols.length<=Object.keys(labels).length&&
+  cols.every(k=>typeof k==='string'&&Object.hasOwn(labels,k))&&new Set(cols).size===cols.length;
+}
+const pageHash=(p,requestId,e)=>sha256Text(JSON.stringify([p,requestId,e.id,e.page]));
 function pageSpec(t,rows,p){
  if(!safe(t)||t.length>240)return null;
  const q=norm(t.replace(/(\bC\d+)\s*[–—-]\s*(?=C?\d)/giu,'$1 bis ')).replace(/^(?:(?:und|dann|bitte|nun|jetzt|anschließend|noch|zeige?|gib|lies|hole?|liste|nenne|mir|kannst du|könntest du|ich möchte|die|den|das)\s+)+/u,'')
@@ -14593,8 +14599,8 @@ function pageSpec(t,rows,p){
  if(!relative)return null;
  const limit=Number(relative[2])||quantities.indexOf(relative[2].replace(/^ein[en]$/,'ein'));
  if(limit<1||limit>8)return null;
- if(relative[4])return {id:Number(relative[4])+Number(relative[3]==='nach'),limit};
- if(!relative[1]&&!/\b(?:weitere|folgende)\b/u.test(q))return null;
+ const anchored=relative[4]?{id:Number(relative[4])+Number(relative[3]==='nach'),limit}:null;
+ if(!relative[1]&&!/\b(?:weitere|folgende)\b/u.test(q))return anchored;
  let x=rows.findLast(x=>(x.project||'legacy')===p);
  const link=x?.cognition?.refersTo;
  if(link&&!x.cognition.executions?.length&&x.role==='assistant'&&x.cognition.previousExecution?.requestId===link&&
@@ -14602,12 +14608,15 @@ function pageSpec(t,rows,p){
   x=rows.findLast(r=>r.role==='assistant'&&r.requestId===link&&(r.project||'legacy')===p);
  }
  const d=x?.cognition,e=d?.executions?.at(-1);
+ const table=d?.route==='Tabellenabruf'||!!e?.pageHash||e?.page?.columns!==undefined||
+  !!(d?.localRecall&&d.models?.Methodenwahl);
+ if(anchored&&!table)return anchored;
  if(x?.role!=='assistant'||x.withdrawn||d?.project!==p||!d.requestId||x.requestId!==d.requestId||
     d.scope==='once'||d.cancelled||d.stalled||d.failure||e?.state!=='Rückgabe bestätigt'||
     !e.id||e.toolId!=='host:memory'||e.method!=='chat_read')return null;
  const u=rows.findLast(r=>r.role==='user'&&r.requestId===d.requestId&&(r.project||'legacy')===p);
  if(!u||u.withdrawn||u.kind==='once'||x.kind==='once'||CognitiveEngine.singleUse(u.t??u.text))return null;
- return {limit,previous:e,requestId:d.requestId};
+ return {limit,previous:e,requestId:d.requestId,...(table?{table,columns:e.page?.columns,anchor:anchored?.id}:{})};
 }
 // Let the existing action planner interpret a positional question. It
 // receives no archive rows and can propose only a project-local read.
@@ -14639,9 +14648,7 @@ async function projectPage(t,p,signal){
  if(plan?.intent!=='INVOKE_TOOL'||!Goal78.valid(plan)||!Verification312.validPlan(plan,catalog,false)||
     Object.keys(plan).some(k=>!['intent','toolId','method','input','columns'].includes(k)))return unclear;
  const {id,limit}=plan.input||{},cols=plan.columns;
- const labels={role:'Rolle',characters:'Zeichen',words:'Wörter',text:'Wortlaut'};
- if(!Array.isArray(cols)||!cols.length||cols.some(k=>typeof k!=='string'||!Object.hasOwn(labels,k))||
-    new Set(cols).size!==cols.length||id!==refs[0]||!Number.isInteger(limit)||limit<1||limit>8||
+ if(!validColumns(cols)||id!==refs[0]||!Number.isInteger(limit)||limit<1||limit>8||
     Object.keys(plan.input).length!==2||refs.length===2&&refs[1]!==id+limit-1)return unclear;
  const amounts=norm(t).split(' ').map(w=>/^\d+$/.test(w)?Number(w):quantities.indexOf(w)).filter(n=>n>1);
  if(refs.length===1&&(amounts.length?amounts.some(n=>n!==limit):limit!==1))return unclear;
@@ -14654,7 +14661,7 @@ async function projectPage(t,p,signal){
   return 'Lokaler Abruf abgelehnt. Keine Beiträge gelesen.';
  }
  guard();
- return pageReply({id,limit,columns:cols,labels},p,signal);
+ return pageReply({id,limit,columns:cols},p,signal);
 }
 async function pageReply(spec,p,signal){
  const guard=()=>assertProjectActive265(signal,p);guard();
@@ -14662,6 +14669,10 @@ async function pageReply(spec,p,signal){
  let id=spec.id;
  if(prev){
   let page=prev.page;
+  // A relative request can never widen a confirmed output projection.
+  if(spec.table&&(!validColumns(spec.columns)||prev.pageHash!==await pageHash(p,spec.requestId,prev)||
+     spec.anchor!==undefined&&spec.anchor!==page.nextId))
+   return 'Die Ausgabespalten oder die Folgeposition sind nicht eindeutig belegt. Bitte gib Bereich und Spalten erneut an.';
   if(prev.orderId){
    const order=(await Storage.get('memory','order230:'+p+':'+prev.orderId))?.value;guard();
    const same=x=>x.id===prev.id&&x.toolId===prev.toolId&&x.method===prev.method;
@@ -14689,7 +14700,16 @@ async function pageReply(spec,p,signal){
  const header='Lokaler Originalabruf · '+records.length+'/'+spec.limit+' · '+r.toolId+'/'+r.method+' · RequestID '+r.id;
  if(spec.columns){
   const cols=spec.columns;
-  const lines=[['Position',...cols.map(k=>spec.labels[k])].join(' | '),cols.map(()=> '---').concat('---').join(' | ')];
+  if(turn){
+   turn.route='Tabellenabruf';
+   const e=turn.executions?.find(x=>x.id===r.id);
+   if(e?.page){
+    e.page.columns=[...cols];
+    e.pageHash=await pageHash(p,turn.requestId,e);
+    guard();
+   }
+  }
+  const lines=[['Position',...cols.map(k=>labels[k])].join(' | '),cols.map(()=> '---').concat('---').join(' | ')];
   for(const x of records){
    const measured=TextMeasure309.count({text:x.text});
    lines.push(['C'+x.id,...cols.map(k=>k==='role'?x.role:k==='text'?x.text.replace(/\|/g,'\\|').replace(/\r?\n/g,' ↵ '):measured[k])].join(' | '));
