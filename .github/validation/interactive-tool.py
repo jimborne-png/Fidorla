@@ -584,6 +584,77 @@ def anchor_conflicts(path):
     finally:
         h.browser.close()
 
+def binding390(path):
+    app=src.replace('const Learning306=','window.ow=OpenWork305;const Learning306=').replace('return {editTarget,creativeSelectTool','window.boundTool=toolAction;return {editTarget,creativeSelectTool')
+    h.boot(path,app)
+    try:
+        row,calls=h.submit('Gedankenexperiment zu einer heutigen Version. Wie würdest du ein altes Werkzeug untersuchen? Ohne Werkzeugaufrufe.', 'Ich würde zuerst den Auftrag klären.')
+        assert len(calls)==1 and 'Auftrag klären' in row['t'] and not row['cognition'].get('executions'),row['t'][:260]
+        row,calls=h.submit('Nur konzeptionell und rein lokal. Wie würdest du eine Anwendung beurteilen?')
+        assert not calls and 'Nichts übertragen' in row['t']
+        h.submit(holdout,fixture,review,approve=[True])
+        first,=h.ev("()=>T.Storage.all('tools')")
+        name='Erweitere Werkzeug-ID '+first['id']
+        for suffix,blocked in [(' für Version 7 um eine Legende.',False),(' von Version 2 auf Version 3.',True)]:
+            v=h.ev("q=>boundTool(q,'legacy',null,null,null)",name+suffix)
+            assert v and ('error' in v)==blocked,v
+        inspect="""async ([key,meta,stop])=>{
+          const tool=await T.Storage.get('tools',key);
+          const sourceHash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(tool.versions[0].code))),b=>b.toString(16).padStart(2,'0')).join('');
+          const q='Untersuche rein lesend Werkzeug-ID '+key+'\\nAktive Version: 1\\n'+(meta?'Metadaten und Funktionssignaturen':'Lies den tatsächlichen Funktionsquellcode von double')+'\\nKeine Änderungen\\nKeine Tests\\nKeine Ausführung\\nKeine Aktivierung\\nBerichte die Grenzen.';
+          let prompts=0,consent=0,leak=false;
+          const ask=async (_,raw,n,opts)=>{
+            const d=JSON.parse(raw);prompts++;
+            if(!stop&&prompts===1&&raw.includes('n=>n*2'))leak=true;
+            const prev=d.observations?.filter(x=>x.status==='returned')||[],last=prev.at(-1);
+            let r;
+            if(d.originalSections)r={strategy:'Lesen',criteria:d.originalSections.map(()=>'Werkzeug prüfen')};
+            else if(!prev.length||!meta&&!last.sourceApproved)
+             r={action:'call',toolId:'host:tools',method:'inspect_source',input:{toolId:key,...(prev.length?{functionName:'double'}:{})},reason:'Quellumfang prüfen'};
+            else if(stop)throw Error('HTTP 429');
+            else r={action:'finish',answer:'Geprüfter Ausschnitt',lesson:null,requirements:d.plan.requirements.map(x=>({id:x.id,status:'supported',evidence:[last.evidenceId],note:'Inspektion'}))};
+            if(!opts.validate(r))throw Error('rejected '+JSON.stringify(r));
+            return JSON.stringify(r);
+          };
+          const answer=await ow.run(q,'legacy',new AbortController().signal,{inspection:{id:key,project:'legacy',version:0,sourceHash},ask,ready:()=>true,confirmSource:()=>++consent>0,model:()=> 'simulation'});
+          const rec=(await T.Storage.all('memory')).filter(r=>r.id.startsWith('open-work305:legacy:')).map(r=>r.value).sort((a,b)=>b.time-a.time)[0];
+          return {prompts,leak,consent,answer:answer.slice(0,200),state:rec?.state,reason:rec?.stopReason,gates:rec?.result?.gates,resumed:rec?.resumedFrom,id:rec?.id,requirements:rec?.plan?.requirements?.length,read:rec?.observations.map(o=>[o.method,o.reason?.slice(0,100)])};
+        }"""
+        r=h.ev(inspect,[first['id'],True,False])
+        assert r['gates'].get('boundMetadataRead') and not r['consent'] and r['requirements']==1 and r['state']=='model-supported-with-host-evidence',r
+        a=h.ev(inspect,[first['id'],False,True])
+        assert a['consent']==1 and a['state']=='incomplete',a
+        b=h.ev(inspect,[first['id'],False,False])
+        assert not b['leak'] and b['consent']==1 and b.get('resumed')==a['id'] and b['gates'].get('boundFunctionRead') and b['state']=='model-supported-with-host-evidence',b
+        print('Discussion without calls, version roles, proportional metadata and exact source after renewed consent OK',flush=True)
+    finally:
+        h.browser.close()
+
+def choices390(path):
+    h.boot(path,src)
+    try:
+        h.page.set_viewport_size(dict(width=390,height=844))
+        prompt='Erstelle ein Spiel mit einer ganzen begehbaren Galaxie und Millionen gleichzeitig handelnden Piloten.'
+        options=[dict(title='Flug',text='Erkunde zunächst zwei belebte Sternsysteme mit dem Schiff.'),
+                 dict(title='Handel',text='Beginne mit einer Sternkarte für einen galaktischen Handelsplatz.')]
+        reply=json.dumps(dict(reason='Die Piloten können hier nur in kleiner Zahl einzeln handeln.',options=options))
+        row,calls=h.submit(prompt,reply,approve=[True])
+        assert len(calls)==1 and calls[0][0]['history']==[] and calls[0][0]['limits']['generationTokens']==6500,calls
+        assert 'Welche Richtung' in row['t'] and not h.ev("()=>T.Storage.get('assets','gameLab')"),row['t']
+        assert h.loc('.creativeOption').count()==2
+        row,calls=h.submit('Vorschlag 2')
+        assert not calls and 'ausgewählt' in row['t'],row['t']
+        game="""<!doctype html><html lang="de"><head><title>Sternenmarkt</title></head>
+        <body><canvas width="250" height="250"></canvas>
+        <script>const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
+        let trade=0;canvas.onclick=()=>ctx.fillText('Handel '+(++trade),20,20*trade);</script></body></html>"""
+        row,calls=h.submit('Mach mal',json.dumps(dict(prompt='Lokaler Sternenmarkt')),game,approve=[True])
+        assert len(calls)==2 and options[1]['text'] in calls[0][0]['request'] and options[0]['text'] not in calls[0][0]['request'],str(row)[:380]
+        assert h.ev("async()=>(await T.Storage.get('assets','gameLab'))?.data.source")==game,row['t'][:320]
+        print('Mobile viewport, feasibility choice, selected direction and real studio readback OK',flush=True)
+    finally:
+        h.browser.close()
+
 def receipts390(path):
     app=src.replace('const Learning306=','window.ow=OpenWork305;const Learning306=')
     h.boot(path,app)
@@ -607,6 +678,21 @@ def receipts390(path):
         }"""
         r=h.ev(run,True)
         assert r['n']==3 and r['state']=='incomplete' and r['calls']==1,r
+        # Synthetic historical envelope, same authenticated plan/return as above.
+        checks=h.ev("""async id=>{
+          const row=await T.Storage.get('memory',id),r=row.value;
+          const text='Prüfe rein lesend die vorhandenen Testfälle der Werkzeuge im Bestand.';
+          const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,'0')).join('');
+          const accept=async (v,later=[])=>!!(await ow.resumeCandidate([{id,value:v},...later],'legacy',r.requestHash,text,r.policy,r.experience,hash)).candidate;
+          const old={...r,htmlVersion:'2.3.389'};
+          const altered=structuredClone(old);
+          altered.observations.at(-1).resultHash='0'.repeat(64);
+          const blocker={...old,id:id+'-blocked',time:r.time+1,hostCalls:0,testBatches:0,testRequests:0,decisions:[],observations:old.observations.slice(0,1),plan:null,
+           stopReason:'Fortsetzung nicht bestätigt: Vorheriger Nachweis hat kein kompatibles oder sicheres Format. Kein automatischer Neustart.'};
+          return [await accept(old),await accept(old,[{id:blocker.id,value:blocker}]),await accept(altered),await accept({...old,version:'other'}),
+            await accept({...old,htmlVersion:'99.0.0'}),await accept({...old,project:'other'})];
+        }""",r['id'])
+        assert checks==[True,True,False,False,False,False],checks
         h.browser.close()
         h.boot(path,app)
         after=h.ev(run,False)
@@ -2070,7 +2156,7 @@ def recall_transfer(path):
 
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,receipts390,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,retained_anchor390,persistent_conflict):
+    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,binding390,choices390,receipts390,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,retained_anchor390,persistent_conflict):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
