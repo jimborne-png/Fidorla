@@ -1770,6 +1770,108 @@ def single_local(path):
     finally:
         h.browser.close()
 
+def reflection_receipts(path):
+    """Check actual UI routes and outgoing payloads. Language replies are fixtures."""
+    import subprocess
+    h=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(h)
+    h.pw=pw
+    base='d3a397be16cb639693aa612e76e34165359ef74e'
+    old=subprocess.check_output(['git','show',base+':index.html'],text=True)
+    rows=[dict(role='user' if i%2 else 'assistant',project='legacy',t=f'Privatarchiv {i}') for i in range(1,63)]
+    def seed():
+        h.ev("""async rows=>{T.rows.splice(0,T.rows.length,...rows);
+           await T.Storage.put('memory',{id:'chat',value:{turns:rows}})}""",rows)
+    def receipt(question):
+        row,calls=h.submit(question,'Antwort des simulierten Sprachmodells.')
+        assert len(calls)==1 and 'Privatarchiv' not in str(calls)
+        assert not row['cognition'].get('executions')
+        return calls[0][0]['context']['selfKnowledge']['invocation']
+    saved='Was genau hast du dir gerade als Erfahrung gemerkt und warum ist das für deine zukünftigen Entscheidungen hilfreich?'
+    h.boot(path,old)
+    try:
+        seed()
+        h.submit('Lies C5 bis C6')
+        row,_=h.submit('Speichere diese Methode.',approve=[True])
+        assert row['cognition']['effects'] and not row['cognition'].get('memoryProofs')
+        snapshot="async()=>(await T.Storage.get('memory','education270:legacy')).value.practice"
+        before=h.ev(snapshot)
+        h.browser.close()
+        h.boot(path,src)
+        assert h.ev(snapshot)==before
+        info=receipt(saved)['memory']
+        assert info['current']=='gespeichert und zurückgelesen' and info['method']=='chat_read'
+        assert h.ev(snapshot)==before
+        print('2.3.388 stored practice reread on new build without rewriting, legacy effect independently verified',flush=True)
+        seed()
+        row,calls=h.submit('Liste die letzten drei Chatbeiträge.')
+        assert not calls and 'Privatarchiv 62' in row['t']
+        e,=row['cognition']['executions']
+        assert e['page']['ids']==[60,61,62]
+        info=receipt('Wie hast du das gemacht?')
+        assert info['id']==e['id'] and info['method']=='chat_read' and 'page' not in info
+        assert receipt('Was lernst du daraus?')['id']==e['id']
+        row,_=h.submit('Bitte merke dir diese Erkenntnis für ähnliche Aufgaben.',approve=[True])
+        assert e['id'] not in row['t'] and row['cognition']['memoryProofs'][0]['digest']
+        stored=h.ev(snapshot)
+        assert len(stored)==2 and stored[0]['source']['receiptId']==e['id']
+        print('Chronological local read, receipt, short follow-up, and consent linked',flush=True)
+        # Work on copies of the trace or the synthetic practice list. Never trust a previous answer.
+        failures=h.ev("""async()=>{
+          const orig=structuredClone(T.rows),c=T.CognitiveEngine,record=await T.Storage.get('memory','education270:legacy');
+          const invalid=[];
+          async function check(name,change,mutate){
+            const r=structuredClone(orig),v=structuredClone(record);
+            change?.(r);
+            mutate?.(v.value.practice);
+            await T.Storage.put('memory',v);
+            const ref=await c.previousExecution('Was hast du dir gerade gemerkt?',r,'legacy',c.begin('legacy'));
+            if(ref?.memory?.current==='gespeichert und zurückgelesen')invalid.push(name);
+          }
+          try{
+            await check('missing',null,a=>a.shift());
+            await check('tamper',null,a=>a[0].method='chat_search');
+            await check('duplicate',null,a=>a.push(structuredClone(a[0])));
+            await check('revoked',null,a=>a[0].revoked=true);
+            await check('withdrawn source',r=>r[59].withdrawn=true);
+            await check('foreign source',r=>r[61].project='island');
+            await check('once',r=>r[59].kind='once');
+            await check('foreign receipt',r=>r.at(-1).cognition.project='island');
+            await check('wrong contract',r=>r[63].cognition.executions[0].methodEvidence='changed');
+            await check('ambiguous receipt',r=>r[63].cognition.executions.push(structuredClone(r[63].cognition.executions[0])));
+            await check('save withdrawn',r=>r.at(-2).withdrawn=true);
+            await check('digest',r=>r.at(-1).cognition.memoryProofs[0].digest='changed');
+          }finally{await T.Storage.put('memory',record)}
+          return invalid;
+        }""")
+        assert not failures,failures
+        answer='Für benachbarte Beiträge ist die Methode ein möglicher Ansatz. Ich kann die dauerhafte Aufbewahrung im Browser nicht garantieren.'
+        row,calls=h.submit(saved,'Ich kann keine dauerhaften Erfahrungen speichern.',answer)
+        assert len(calls)==2 and 'nicht garantieren' in row['t'] and 'keine dauerhaften' not in row['t'],row['t']
+        for packet,_,_ in calls:
+            assert packet['context']['selfKnowledge']['invocation']['memory']['method']=='chat_read'
+            assert 'Privatarchiv' not in str(packet)
+        assert row['cognition']['recovered']
+        row,calls=h.submit(saved,'Ich habe nichts gespeichert.','Ich habe keine Erfahrungen gespeichert.')
+        assert len(calls)==2 and 'host:memory/chat_read' in row['t'] and 'nichts gespeichert' not in row['t'],row['t']
+        row,calls=h.submit(saved,'Ich habe dein Profil gespeichert. Für ähnliche Aufgaben ist ein direkter Abruf sinnvoll.')
+        assert len(calls)==1 and 'Profil gespeichert' not in row['t'] and 'host:memory/chat_read' in row['t'] and 'ähnliche Aufgaben' in row['t'],row['t']
+        print('Contradictory denial corrected once, repeated denial reduced to verified receipt, unrelated storage claim rejected OK',flush=True)
+        assert h.ev(snapshot)==stored
+        print('12 negative receipt controls, positive recheck, no duplicate save OK',flush=True)
+        seed()
+        row,_=h.submit('Warum hast du meine Korrektur zum Leuchtturm als neue Aufgabe verstanden?',
+                       'Ich habe bei der Überarbeitung den Bezug zur Küste verloren.')
+        row,calls=h.submit('Was lernst du daraus?',json.dumps(dict(answer='Prüfen.',lesson=None)))
+        assert len(calls)==1 and 'Privatarchiv' not in str(calls)
+        pair=calls[0][0]['recent']
+        assert len(pair)==2 and 'Leuchtturm' in pair[0]['text'] and 'Küste' in pair[1]['text']
+        assert not calls[0][0].get('invocation') and h.ev(snapshot)==stored
+        assert not h.errors,h.errors
+        print('Thematic reflection packet limited to immediate exchange, no fabricated action OK',flush=True)
+    finally:
+        h.browser.close()
+
 def recall_transfer(path):
     """Real IndexedDB and UI. Only a simulated provider sees the bounded prompt."""
     import re
@@ -1801,13 +1903,19 @@ def recall_transfer(path):
         e,=row['cognition']['executions']
         assert not calls and 'Archivprobe 5' in display(row) and e['method']=='chat_read'
         for question in ('Wie hast du das gemacht?',
-                         'Welche Erkenntnis gewinnst du daraus für deine zukünftigen Entscheidungen?'):
+                         'Welche Erkenntnis gewinnst du daraus für deine zukünftigen Entscheidungen? Und wie könntest du diese Erkenntnis dauerhaft für vergleichbare Aufgaben nutzen?'):
             row,calls=h.submit(question,'Der frühere Lesebeleg zeigt die Methode, nicht die Eignung für jede Aufgabe.')
             assert e['id'] in str(calls) and 'chat_read' in str(calls)
             assert all(f'Archivprobe {i} ' not in str(calls) for i in range(5,9))
             assert row['cognition']['previousExecution']['id']==e['id']
         row,calls=h.submit('Könntest du dir den erfolgreichen Abrufweg für spätere Nachfragen merken?',approve=[True])
         assert not calls and 'zurückgelesen' in display(row),display(row)
+        saved_id=row['cognition']['memoryProofs'][0]['id']
+        row,calls=h.submit('Was genau hast du dir gerade als Erfahrung gemerkt und warum ist das für deine zukünftigen Entscheidungen hilfreich?', 'Simulierte Antwort.')
+        assert row['cognition']['route']=='Gespräch' and len(calls)==1
+        assert saved_id not in str(calls) and 'Archivprobe' not in str(calls)
+        meta=calls[0][0]['context']['selfKnowledge']['invocation']['memory']
+        assert meta['method']==e['method'] and meta['transfer']=='offen' and meta['current']=='gespeichert und zurückgelesen'
         h.browser.close()
         h.boot(path,app)
         lesson=h.ev("async()=>(await education.read('legacy')).practice.find(x=>x.source?.receiptId)")
@@ -1894,7 +2002,7 @@ def recall_transfer(path):
 
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (recall_transfer,inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,persistent_conflict):
+    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,persistent_conflict):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
