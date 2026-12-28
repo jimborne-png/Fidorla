@@ -630,6 +630,17 @@ def binding390(path):
     finally:
         h.browser.close()
 
+def refinement390(path):
+    h.boot(path,src)
+    try:
+        draft=dict(allowed=True,prompt='Erstelle einen lokalen Kalender mit einer Wochenübersicht.',intro='Die Wochenübersicht kann lokal entstehen.',roadmap=dict(goal='Kalender',v1='Woche',v2='Monat',v3='Jahr'))
+        row,calls=h.submit('Nur planen. Entwickle ein Werkzeug für die Einteilung meiner Woche.',json.dumps(draft))
+        assert len(calls)==1 and 'capabilities' in calls[0][0] and not h.ev("()=>T.Storage.all('tools')"),row['t'][:320]
+        assert h.loc('[aria-label="Veredelten Auftrag bearbeiten"]').input_value()==draft['prompt']
+        print('Planning request reached prompt refiner, no production or activation OK',flush=True)
+    finally:
+        h.browser.close()
+
 def choices390(path):
     h.boot(path,src)
     try:
@@ -2156,7 +2167,7 @@ def recall_transfer(path):
 
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,binding390,choices390,receipts390,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,retained_anchor390,persistent_conflict):
+    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,binding390,refinement390,choices390,receipts390,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,retained_anchor390,persistent_conflict):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
