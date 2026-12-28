@@ -584,6 +584,37 @@ def anchor_conflicts(path):
     finally:
         h.browser.close()
 
+def receipts390(path):
+    app=src.replace('const Learning306=','window.ow=OpenWork305;const Learning306=')
+    h.boot(path,app)
+    try:
+        # Interrupt after a real read, reopen the same isolated profile.
+        run="""async interrupt=>{
+          const text='Prüfe rein lesend die vorhandenen Testfälle der Werkzeuge im Bestand.';
+          const seen=[];
+          const ask=async (_,raw,budget,opts)=>{
+            const d=JSON.parse(raw);seen.push(d);
+            if(interrupt&&seen.length===3)throw Error('HTTP 503');
+            const r=d.originalSections?{strategy:'Bestandsprüfung',criteria:d.originalSections.map(()=>'Bestand lesen')}:
+              interrupt?{action:'call',toolId:'host:tools',method:'list',input:{},reason:'Register lesen'}:
+              {action:'finish',answer:'Bestand gelesen',lesson:null,requirements:d.plan.requirements.map(x=>({id:x.id,status:'supported',evidence:d.observations.filter(o=>o.method==='list'&&o.toolId==='host:tools').map(o=>o.evidenceId),note:'Bestand'}))};
+            if(!opts.validate(r))throw Error('rejected '+JSON.stringify(r));
+            return JSON.stringify(r);
+          };
+          await ow.run(text,'legacy',new AbortController().signal,{ask,ready:()=>true,model:()=> 'simulation'});
+          const rec=(await T.Storage.all('memory')).filter(r=>r.id.startsWith('open-work305:legacy:')).map(r=>r.value).sort((a,b)=>b.time-a.time)[0];
+          return {id:rec.id,reason:rec.stopReason,state:rec.state,resumed:rec.resumedFrom,n:seen.length,calls:rec.hostCalls,prior:seen[0]?.observations?.some(o=>o.reusedFrom)};
+        }"""
+        r=h.ev(run,True)
+        assert r['n']==3 and r['state']=='incomplete' and r['calls']==1,r
+        h.browser.close()
+        h.boot(path,app)
+        after=h.ev(run,False)
+        assert after.get('resumed')==r['id'] and after['n']==1 and after['prior'] and after['calls']==1 and after['state']=='model-supported-with-host-evidence',after
+        print('OpenWork real read, interrupted simulated provider, restart, verified receipt reuse OK',flush=True)
+    finally:
+        h.browser.close()
+
 def open_work(path):
     h.boot(path,src.replace('const Learning306=','window.ow=OpenWork305;const Learning306='))
     try:
@@ -1975,6 +2006,11 @@ def recall_transfer(path):
 
         q='Kannst du mir die sechs gespeicherten Gesprächsbeiträge ab C13 mit ihrer jeweiligen Rolle und exakten Zeichenanzahl tabellarisch auflisten?'
         plan=dict(intent='INVOKE_TOOL',toolId='host:memory',method='chat_read',input=dict(id=13,limit=6),columns=['role','characters'])
+        row,calls=h.submit('C13 bis C18 einschließlich. Nur C-Nummer, Rolle und Zeichenanzahl tabellarisch. Keine Originaltexte.',
+                           json.dumps({**plan,'columns':['role','characters','text']}),approve=[True])
+        table(row,13,6)
+        row,calls=h.submit('Die nächsten drei bitte.')
+        assert not calls and table(row,19,3)
         for bad in [dict(input=dict(id=14,limit=6)),dict(columns=['text']),dict(method='inventory')]:
             row,calls=h.submit(q,json.dumps({**plan,**bad}))
             assert calls and not row['cognition'].get('executions') and 'Archivprobe' not in display(row)
@@ -2002,7 +2038,7 @@ def recall_transfer(path):
 
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,persistent_conflict):
+    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,receipts390,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,persistent_conflict):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
