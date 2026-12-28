@@ -1458,6 +1458,38 @@ def independent_checks(path):
     finally:
         h.browser.close()
 
+def retained_anchor390(path):
+    def lines(*items):
+        return '\n'.join([*map(json.dumps,items),'{"done":true}'])
+    def job():
+        return h.ev("async()=>(await T.Storage.get('memory','evidence75:legacy')).value")
+    h.boot(path,src)
+    try:
+        base=fixture.replace('</head>','<!--'+'Basis '*2300+'--></head>')
+        h.submit(holdout,base,review,approve=[True])
+        first,=h.ev("()=>T.Storage.all('tools')")
+        blocks=[dict(before=k,after=v) for k,v in [
+            ('</head>\n<body>','</head>\n<body><header>Probe</header>'),('</body>','<footer>Stand</footer></body>'),
+            ('<input type="number"','<label>Zahl</label><input type="number"'),('<output ','<br><output ')]]
+        noop=dict(before='<body>',after='<body>')
+        change=dict(before='<body>',after='<body class="probe">')
+        proposal=lines(dict(repair='C1',edits=[change]))
+        row,calls=h.submit('Erweitere Werkzeug-ID '+first['id']+' um Beschriftungen, Kopf, Fuß und Klasse probe.',lines(*blocks,noop),proposal,approve=[True])
+        saved=job()['patch']
+        assert saved['edits']==blocks and saved['conflicts379']['pending'][0]['last']=='overlap',str(row)[:570]+str(saved['conflicts379']['pending'][0])[:320]
+        row,calls=h.submit('Bauauftragsdiagnose')
+        assert not calls and 'Änderung 4 · Basis' in row['t'] and '<header>' not in row['t'] and job()['patch']==saved
+        row,calls=h.submit('Bauauftrag fortsetzen',proposal,review,approve=[True,False,True,True,True])
+        assert calls[0][0]['repair'][0]['ownerIndex']==0 and len(calls[0][0]['repair'][0]['occupied'])==4
+        expected=base
+        for b in [*blocks,change]:
+            expected=expected.replace(b['before'],b['after'])
+        tool,=h.ev("()=>T.Storage.all('tools')")
+        assert tool['active']==1 and tool['versions'][0]==first['versions'][0] and tool['versions'][1]['code']==expected,str(row)[:480]
+        print('Four isolated edits, retained base anchor, overlap, consent and verified single-owner alternative OK',flush=True)
+    finally:
+        h.browser.close()
+
 def persistent_conflict(path):
     # Simulated provider. Real Router, IndexedDB, SHA-256, approvals and iframe.
     app=src.replace('MainMenu80.mount();','window.transfer=ExperienceTransfer296;MainMenu80.mount();')
@@ -2038,7 +2070,7 @@ def recall_transfer(path):
 
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,receipts390,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,persistent_conflict):
+    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,receipts390,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,retained_anchor390,persistent_conflict):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors

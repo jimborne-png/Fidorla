@@ -3265,6 +3265,11 @@ async function patchRevision(job,base,signal,errors=[],migration=null,inspect382
   const out=['Basis SHA-256 '+baseHash,'Gesicherte Änderungen: '+edits.length+' · SHA-256 '+prior.hash,
    'Offene Konflikte: '+state.pending.length+' · gelöst: '+state.resolved.length];
   const label=x=>typeof x==='string'&&/^[\w.:/-]{1,125}$/u.test(x)&&isNonSensitiveWorkText(x)?x:'unbekannt';
+  // Only provenance and lengths in chat. Code stays in the local review.
+  for(const block of edits.map(locate)){
+   const digest=await sha256Text(JSON.stringify(edits[block.index]));
+   out.push('Änderung '+(block.index+1)+' · Basis ['+block.offset+', '+(block.offset+block.before.length)+') · UTF-16 '+block.before.length+' → '+block.after.length+' · SHA-256 '+digest);
+  }
   for(const t of state.pending.slice(0,12)){
    const entry=async id=>{
     if(!id.startsWith('anchor379:'+job.project+':'+job.id+':'))throw Error();
@@ -3412,19 +3417,32 @@ async function patchRevision(job,base,signal,errors=[],migration=null,inspect382
    return null;
   }
   // Require one traceable occurrence: either untouched base text at its
-  // shifted position, or one complete occurrence inside a single replacement.
+  // shifted position, or one replacement with optional unchanged margins.
   let shift=0,owner=null;
   for(const entry of edits.map(locate).sort((a,b)=>a.offset-b.offset)){
    const start=entry.offset+shift,stop=start+entry.after.length;
    if(start>=offset+anchor.length)break;
    if(stop>offset){
-    if(start>offset||stop<offset+anchor.length)return null;
+    if(owner!==null||start===stop){
+     why.reason='Anker über mehrere Änderungen oder eine Löschstelle. Keine lokale Bestätigung.';
+     return null;
+    }
     owner=entry.index;
-    break;
    }
    shift+=entry.after.length-entry.before.length;
   }
-  if(owner===null&&(base.indexOf(anchor)!==offset-shift||base.lastIndexOf(anchor)!==offset-shift))return null;
+  if(owner===null&&(base.indexOf(anchor)!==offset-shift||base.lastIndexOf(anchor)!==offset-shift)){
+   why.reason='Unveränderter Basisabschnitt nicht eindeutig zuordenbar.';
+   return null;
+  }
+  if(owner!==null&&base.includes(anchor)){
+   // A retained anchor must still belong to its original unique owner.
+   const block=locate(edits[owner],owner);
+   if(base.indexOf(anchor)!==base.lastIndexOf(anchor)||!block.before.includes(anchor)||!block.after.includes(anchor)){
+    why.reason='Basisanker und Ersatz nicht demselben Block eindeutig zugeordnet.';
+    return null;
+   }
+  }
   return {edit,owner,offset,priorHash:await digest(edits),interimHash:await sha256Text(interim)};
  }
  // Map a dependent edit back to ONE replacement. The immutable base and the
@@ -3433,7 +3451,9 @@ async function patchRevision(job,base,signal,errors=[],migration=null,inspect382
   const reject=reason=>{why.reason=reason;return null};
   if(!edits.length||!(t.code==='intermediate'||alternative&&t.code==='noop'))return null;
   const original=await original384(t),edit=alternative||original;
-  if(!original.before.trim()||base.includes(original.before)||original.before.length>16000||
+  const retained=base.includes(original.before);
+  const witness=retained&&alternative&&t.code==='noop'?await identity384(t,why):null;
+  if(!original.before.trim()||retained&&witness?.owner==null||original.before.length>16000||
      original.after.length>20000||alternative&&(ToolRecovery380.fields(edit)||edit.before!==original.before||
      edit.after.length>20000||!isNonSensitiveWorkText(edit.after)))return null;
   const interim=merge(edits),offset=interim.indexOf(edit.before);
@@ -3453,6 +3473,7 @@ async function patchRevision(job,base,signal,errors=[],migration=null,inspect382
   }
   if(!owner)return reject('Keinem Ersatz zugeordnet.');
   const {start,stop,index}=owner,parent=edits[index];
+  if(retained&&index!==witness.owner)return reject('Geänderter Zielblock.');
   const left=Math.max(0,start-offset),right=Math.max(0,end-stop);
   if(edit.after.length<left+right||!edit.after.startsWith(edit.before.slice(0,left))||
      !edit.after.endsWith(edit.before.slice(edit.before.length-right)))return reject('Unveränderter Kontext würde überschrieben.');
@@ -3634,15 +3655,17 @@ async function patchRevision(job,base,signal,errors=[],migration=null,inspect382
     const why={},plan=await proposal381(t,why);
     const compact=plan&&targets.length===1&&plan.edit.before.length<=1800&&plan.edit.after.length<=2000;
     if(plan)plans.set(t.ref,{...plan,compact});
-    if(t.code==='noop')await original384(t);
-    const alternate=!plan&&targets.length===1&&['noop','intermediate'].includes(t.code)&&t.block.offset===-1&&
+    const same=t.code==='noop'?await identity384(t,why):null;
+    const alternate=!plan&&targets.length===1&&['noop','intermediate'].includes(t.code)&&(t.block.offset===-1||same?.owner!=null)&&
      t.length<=1800&&t.before.trim()&&failures>0&&failures<3;
     const mode=compact&&failures>=4?'confirmation':alternate?'replacement':failures>=3?'disjoint':failures?'focused':'initial';
     repair.push({ref:t.ref,code:t.code,last:t.last,
      previousOutcome:stalled,reason:why.reason,mode,failures,
+     ...(same?.owner!=null?{ownerIndex:same.owner}:{}),
+     ...(failures?{occupied:edits.map(locate).map(b=>[b.offset,b.offset+b.before.length])}:{}),
      ...(alternate?{alternative:{repair:t.ref,before:t.before,
       rule:'Nur falls fachlich nötig: unter edits genau diesen before-Text mit neuem wirksamem after liefern. Der Host prüft und fragt vor der Übernahme. Keine Rücknahme gesicherter Änderungen.'}}:{}),
-     ...(mode==='disjoint'?{strategy:'Strategie wechseln. Nur einen freien angrenzenden Originalanker aus base für den noch fehlenden Teil verwenden.'}:{}),
+     ...(mode==='disjoint'?{strategy:'Strategie wechseln. Nur einen eindeutigen freien Originalanker für den fehlenden Teil im Konfliktbereich wählen. Belegte UTF-16-Intervalle occupied [Start,Ende) meiden. Ohne sicheren Anker keine Änderung erfinden.'}:{}),
      before:t.before.slice(0,1800),length:t.length,after:t.after,offset:t.block.offset,
      hint:alternate?'Exakten Folgeanker wie in alternative oder einen freien Basisanker verwenden.':plan?'Der Folgeblock ändert ausschließlich den Ersatz von edits['+plan.index+']. Nur für diese Referenz zulässig.':
       t.code==='intermediate'?'Kein sicherer Einzelblock. Verwende nur einen freien eindeutigen Ausschnitt aus base.':ExperienceTransfer296.anchorHint379(t.code),
@@ -3740,7 +3763,7 @@ async function patchRevision(job,base,signal,errors=[],migration=null,inspect382
    cursor.plans.get(pending.ref)?.compact;
   if(pending&&failures384(pending)>=4&&!confirmOnly){
    const notice=pending.ref+' · Mehrere Reparaturantworten ohne Fortschritt. Automatische Wiederholung pausiert. Zwischenstand erhalten.';
-   if(posts||!await confirm384(notice+' Eine neue begrenzte Runde mit freiem Basisanker anfordern?',{Ursache:pending.code,Auftrag:job.request}))
+   if(posts||!await confirm384(notice+' Eine neue begrenzte Runde mit freiem Basisanker anfordern?',{Ursache:pending.code,Auftrag:job.request,Änderungen:edits}))
     throw Error(notice+' Details: Bauauftragsdiagnose.');
    pending.failures384=3;
   }
