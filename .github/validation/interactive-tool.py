@@ -637,6 +637,9 @@ def refinement390(path):
         row,calls=h.submit('Nur planen. Entwickle ein Werkzeug für die Einteilung meiner Woche.',json.dumps(draft))
         assert len(calls)==1 and 'capabilities' in calls[0][0] and not h.ev("()=>T.Storage.all('tools')"),row['t'][:320]
         assert h.loc('[aria-label="Veredelten Auftrag bearbeiten"]').input_value()==draft['prompt']
+        assert not h.page.get_by_role('button',name='Optimierten Entwurf bauen').count()
+        h.page.get_by_role('button',name='Entwurf ins Eingabefeld übernehmen').click()
+        assert h.loc('#prompt').input_value()==draft['prompt'] and not h.ev("()=>T.Storage.all('tools')")
         print('Planning request reached prompt refiner, no production or activation OK',flush=True)
     finally:
         h.browser.close()
@@ -2140,6 +2143,9 @@ def recall_transfer(path):
         table(row,13,6)
         row,calls=h.submit('Die nächsten drei bitte.')
         assert not calls and table(row,19,3)
+        row,calls=h.submit('Zeige mir für C13 bis C18 die Rolle und die Zeichenanzahl der Texte als Tabelle.',
+                           json.dumps({**plan,'columns':['role','characters','text']}),approve=[True])
+        table(row,13,6)
         for bad in [dict(input=dict(id=14,limit=6)),dict(columns=['text']),dict(method='inventory')]:
             row,calls=h.submit(q,json.dumps({**plan,**bad}))
             assert calls and not row['cognition'].get('executions') and 'Archivprobe' not in display(row)

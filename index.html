@@ -11312,11 +11312,21 @@ await saveDraft('blocked','Kein gültiger Entwurf.','Machbarkeit erneut prüfen.
 return 'Ich konnte die Machbarkeit gerade nicht zuverlässig einschätzen. Bitte versuche es erneut oder beschreibe eine kleinere Kernfunktion.';
 }
 const draft={t:Vault.redact(t),optimized,mode,kind,introText:Vault.redact(introText),target,roadmap};
-await saveDraft('planning',optimized,'Nutzerbestätigung ausstehend.',draft);
+const planOnly=target?ActionFirst238.isReadOnly(t):ActionFirst238.noNew(t);
+await saveDraft('planning',optimized,planOnly?'Nur zur Planung. Kein Bau freigegeben.':'Nutzerbestätigung ausstehend.',draft);
 renderDraft39(draft,taskToken);
+if(planOnly)return 'Der Entwurf ist zur Durchsicht bereit. Für eine spätere Umsetzung kannst du den gewünschten Text als neuen Bauauftrag senden.';
 await Development74.event('Entwurf',t,'Bau wartet auf technische Freigabe');return 'Entwurf vorbereitet, noch nicht ausgeführt. Bestätige den Entwurf oder wähle deinen ursprünglichen Auftrag.';}
 function renderDraft39({t,optimized,mode,kind,introText,target,roadmap},taskToken){
-const card=document.createElement('article');card.className='forge';const intro=document.createElement('p');intro.textContent=introText;const badge=document.createElement('small');badge.textContent='Entwurf · noch nicht gebaut · '+mode+' · '+kind;card.append(badge);const pre=document.createElement('textarea');pre.value=optimized;pre.rows=6;pre.setAttribute('aria-label','Veredelten Auftrag bearbeiten');const original=document.createElement('textarea');original.value=t;original.rows=3;original.setAttribute('aria-label','Originalauftrag bearbeiten');const originalLabel=document.createElement('p');originalLabel.textContent='Originalauftrag (bearbeitbar)';const optimizedLabel=document.createElement('p');optimizedLabel.textContent='Veredelter Auftrag (bearbeitbar)';const row=document.createElement('div');row.className='row';card.append(intro,originalLabel,original,optimizedLabel,pre,row);const pending={original:t,optimized,card,target,roadmap,taskToken,project:FidorlaProjects.id()};refinement=pending;for(const [label,choice] of (target?[[ '✨ '+target.name+' · V'+(target.version+1)+' – optimierten Umbau starten',true],[target.name+' · V'+(target.version+1)+' – trotzdem direkt ändern',false]]:[['✨ Optimierten Entwurf bauen',true],['Trotzdem meinen kurzen Prompt bauen',false]])){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{if(!busy&&refinement===pending){const value=(choice?pre:original).value;if(!value.trim()){notice('Auftrag darf nicht leer sein.');return}pending.optimized=pre.value;pending.original=original.value;send(choice?'Ja':'Original bauen',true)}};row.append(b)}$('messages').append(card);$('messages').scrollTop=$('messages').scrollHeight;
+const card=document.createElement('article');card.className='forge';const intro=document.createElement('p');intro.textContent=introText;const badge=document.createElement('small');badge.textContent='Entwurf · noch nicht gebaut · '+mode+' · '+kind;card.append(badge);const pre=document.createElement('textarea');pre.value=optimized;pre.rows=6;pre.setAttribute('aria-label','Veredelten Auftrag bearbeiten');const original=document.createElement('textarea');original.value=t;original.rows=3;original.setAttribute('aria-label','Originalauftrag bearbeiten');const originalLabel=document.createElement('p');originalLabel.textContent='Originalauftrag (bearbeitbar)';const optimizedLabel=document.createElement('p');optimizedLabel.textContent='Veredelter Auftrag (bearbeitbar)';const row=document.createElement('div');row.className='row';card.append(intro,originalLabel,original,optimizedLabel,pre,row);
+if(target?ActionFirst238.isReadOnly(t):ActionFirst238.noNew(t)){
+ const use=document.createElement('button');use.type='button';use.textContent='Entwurf ins Eingabefeld übernehmen';
+ const project=FidorlaProjects.id();
+ use.onclick=()=>{if(!busy&&project===FidorlaProjects.id()&&!$('prompt').value.trim()){$('prompt').value=pre.value;$('prompt').focus();}};
+ row.append(use);$('messages').append(card);$('messages').scrollTop=$('messages').scrollHeight;
+ return;
+}
+const pending={original:t,optimized,card,target,roadmap,taskToken,project:FidorlaProjects.id()};refinement=pending;for(const [label,choice] of (target?[[ '✨ '+target.name+' · V'+(target.version+1)+' – optimierten Umbau starten',true],[target.name+' · V'+(target.version+1)+' – trotzdem direkt ändern',false]]:[['✨ Optimierten Entwurf bauen',true],['Trotzdem meinen kurzen Prompt bauen',false]])){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{if(!busy&&refinement===pending){const value=(choice?pre:original).value;if(!value.trim()){notice('Auftrag darf nicht leer sein.');return}pending.optimized=pre.value;pending.original=original.value;send(choice?'Ja':'Original bauen',true)}};row.append(b)}$('messages').append(card);$('messages').scrollTop=$('messages').scrollHeight;
 }
 let attaching=null,attachmentSerial=0;
 function clearMedia(){attachmentSerial++;mediaFile=null;attachment='';if(mediaURL)URL.revokeObjectURL(mediaURL);mediaURL='';mediaCard?.remove();mediaCard=null}
@@ -14801,7 +14811,10 @@ async function projectPage(t,p,signal){
   .filter(([,re])=>re.test(t)).map(([k])=>k);
  const positive=/\b(?:wortlaut|original(?:e|texte?|wortlaut)?|inhalt(?:e)?|texte?|volltexte?|wortgetreu)\b/iu;
  const only=t.match(/\b(?:nur|ausschließlich|lediglich)\s+([^.!?;\n]+)/iu);
- const permitText=!denied&&positive.test(only?only[1]:t);
+ const fields=only?only[1]:t;
+ // 'Zeichenanzahl der Texte' describes the input, not a request for its content.
+ const output=fields.replace(/\b(?:der|des|dieser|jedes|aller|von|pro|je)\s+(?:(?!und\b|sowie\b)\p{L}+\s+){0,2}(?:original(?:e|texte?)?|texte?|inhalte?)\b/giu,'');
+ const permitText=!denied&&positive.test(output);
  if(permitText&&!cols.includes('text'))return unclear;
  if(cols.includes('text')&&!permitText){
   if(!requested.length||!requested.every(k=>cols.includes(k)))return unclear;
