@@ -3158,8 +3158,8 @@ async function recordMigrationRejection377(job,binding,code,report,signal){
 function diagnosisIntent382(q){
  const t=q.trim();
  return /^(?:bauauftrags?[- ]?diagnose|patchdiagnose|konfliktdiagnose)(?:\s+C\d+)?[.!? ]*$/iu.test(t)||
-  /\b(?:bauauftrag\w*|patchanker|patchkonflikt\w*)\b/iu.test(t)&&
-  /\b(?:selbstdiagnose|rein lesend\w*|nur lesend\w*|diagnostiziere|warum scheitert|woran scheitert)\b/iu.test(t);
+  ActionFirst238.requested(t,/\b(?:selbstdiagnose|diagnose|diagnostiziere|warum scheitert|woran scheitert|(?:prüfe|untersuche|analysiere)\b[^.!?]*\blesend\p{L}*)\b/iu,
+   /\b(?:bauauftrag\p{L}*|patchanker\p{L}*|patchkonflikt\p{L}*)\b/iu);
 }
 async function diagnosis382(project){
  const header='Bauauftragsdiagnose · HTML-Version: 2.3.390 · lokal und lesend\n';
@@ -7381,15 +7381,26 @@ if(!readOnly&&(segments.some(x=>own.test(x)&&direct.test(x))||sentences.some(x=>
 if(segments.some(x=>own.test(x)&&/^(?:fidorla[,! ]+)?(?:(?:bitte|jetzt|nun|dann)\s+)*(?:prüfe|untersuche|analysiere|teste|verifiziere|ermittle|erkunde)\b/iu.test(x)))return 'inspect';
 return null;
 }
+// Bind an operative request to its object. A quoted example or unrelated
+// prohibition elsewhere in the message cannot supply a missing subject.
+function requested(q,action,subject){
+ const clauses=instruction(q).split(/[!?;\n]|\.(?=\s|$)|\b(?:sondern|stattdessen|aber)\b/iu);
+ return clauses.some(raw=>{
+  const c=raw.trim().replace(/\bnicht nur\b/giu,'');
+  if(!action.test(c)||!subject.test(c))return false;
+  return !/\b(?:kein\p{L}*|ohne|weder|nicht|niemals|statt)\b/iu.test(c)&&
+   !/\b(?:würde\p{L}*|angenommen|falls|hätte\p{L}*)\b/iu.test(c);
+ });
+}
 // A discussion can mention capabilities without commissioning any calls.
 function discussion(q){
  const t=instruction(q);
  if(/\b(?:recherchiere|durchsuche|suche\s+(?:im|online)|nutze\s+(?:die\s+)?websuche)\b/iu.test(t))return false;
- return /\b(?:rein|nur|ausschließlich)\s+(?:konzeptionell\p{L}*|theoretisch\p{L}*|gedanklich|besprechen|diskutieren)|\b(?:gedankenexperiment|gedankenspiel)\b/iu.test(t)&&
+ return /\b(?:rein|nur|ausschließlich)\s+(?:(?:um\s+)?ein\p{L}*\s+)?(?:konzeptionell\p{L}*|theoretisch\p{L}*|gedanklich|besprechen|diskutieren)|\b(?:gedankenexperiment|gedankenspiel)\b/iu.test(t)&&
   (/\b(?:ohne|keine?\p{L}*)\s+(?:\p{L}+\s+){0,2}(?:werkzeugaufrufe?|toolaufrufe?|aktionen|aufrufe|recherche|ausführung\p{L}*)\b/iu.test(t)||
    !/(?:^|[.!?:;\n]\s*|\bund\s+)(?:bitte\s+)?(?:lies|rufe|öffne|führe|recherchiere|suche|erstelle|baue|speichere|ändere|teste|programmiere)\b/iu.test(t));
 }
-return {mode,isReadOnly,noNew,discussion};
+return {mode,isReadOnly,noNew,discussion,requested};
 })();
 /* 2.3.196: public, read-only repository access. No tokens, arbitrary URLs or write capabilities. */
 const GitHub196=(()=>{
@@ -12992,7 +13003,10 @@ return !parts.some(x=>action.test(x.trim())&&!conditional.test(x));
 }
 function integration237(t){if(diagnosticFirst265(t))return false;if(workflowTransfer247(t))return true;const q=String(t??'').trim();if(!q||ActionFirst238.isReadOnly(q)||/^(?:wie|warum|was|welche\w*|kannst du erklären|erkläre|beschreibe|angenommen|soll ich|könntest du erläutern)\b/iu.test(q))return false;const verb=/(?:^|[.!?;\n]\s*|\b(?:und|anschließend|danach)\s+)(?:(?:ja|bitte|jetzt|nun|dann)\s*[,.:]?\s*)*(?:implementiere|entwickle|integriere|erstelle|ergänze|erweitere|binde|versehe|rüste)\b/iu;const subject=/(?:methoden[- ]?adapter|adapter|invoke\/1|programmatisch\w*\s+aufrufbar|standardisiert\w*\s+(?:methode|schnittstelle)|anbindung)/iu;return verb.test(q)&&subject.test(q)&&/\b(?:werkzeug\w*|analysator|analyzer|cec|kernfunktion\w*|vorhanden\w*|bestehend\w*)\b/iu.test(q);}
 function matches(t){if(diagnosisPlan375(t)?.localRead)return true;if(Experience217.preferenceIntent(t)||TransferTask297.intent(taskOf(t))||TransferTask297.compoundAssessment(taskOf(t)))return true;if(diagnosisTestIntent292(taskOf(t))||diagnosisIntent291(taskOf(t))||productive286(taskOf(t))||experienceSpec288(taskOf(t)))return true;if(historyRead266(t)||diagnosticFirst265(t))return true;if(explicit(t)||continuation236(t)||technical236(t)||integration237(t))return true;if(ActionFirst238.mode(t)==='inspect')return true;if(plan230(t).kind==='integration'&&plan230(t).target&&!/\?\s*$/.test(t))return true;if(/^(?:host-aufruf|hostaufruf|werkzeugaufruf|kontextsuche)\s*:/iu.test(t))return false;
-return /\b(?:zuerst|anschließend|danach|daraufhin|mehrstufig|verknüpf\w*|kombinier\w*|vergleich\w*|ermittl\w*)\b/iu.test(t)&&/\b(?:gespeicher\w*|werkbestand|arbeitsversion\w*|werkzeug\w*|schnittstellen\w*|songentw\w*|gedächtnis|indexeddb|entwicklungserfahr\w*)\b/iu.test(t)&&!/\b(?:lösche|überschreibe|implementiere|programmiere|installiere|migriere|entwickle ein|erstelle ein neues)\b/iu.test(t);
+return ActionFirst238.requested(t,
+ /(?:^|\b(?:bitte|zuerst|anschließend|danach|daraufhin|und)\s+)(?:verknüpfe|kombiniere|vergleiche|ermittle)\b|\b(?:kannst|könntest) du\b.+\b(?:verknüpfen|kombinieren|vergleichen|ermitteln)\b/iu,
+ /\b(?:gespeicher\w*|werkbestand|arbeitsversion\w*|werkzeug(?:e|en)?|schnittstellen\w*|songentw\w*|gedächtnis|indexeddb|entwicklungserfahr\w*)\b/iu)&&
+ !/\b(?:lösche|überschreibe|implementiere|programmiere|installiere|migriere|entwickle ein|erstelle ein neues)\b/iu.test(t);
 }
 function meta(r){return {id:r.id,toolId:r.toolId,method:r.method,version:r.version,readOnly:r.readOnly===true,effect:r.effect||'isolated',stores:r.stores||[],duration:r.duration,sourceHash:r.sourceHash||null,inputHash:r.inputHash||null};}
 function proof(trace){const exclusions=[...new Set((trace.observations||[]).filter(x=>x.toolId==='host:tools'&&x.method==='inspect_source').flatMap(x=>(x.result?.functionProfiles255||[]).filter(p=>p.eligible===false).map(p=>x.result.name+' · '+p.name+': '+p.reason)))];return 'Werkzeugkette · Host-Nachweis · '+trace.id+'\nHTML-Version: 2.3.390'+(trace.analysisSchema273?' · Vergleichsauswertung: '+trace.analysisSchema273:'')+'\nStatus: '+trace.state+(trace.outcome290?'\nFachlicher Ergebnisstatus: '+trace.outcome290.kind+' · '+trace.outcome290.reason+' · '+trace.outcome290.requestId:'')+(trace.localSelection254?'\nLokale Vorauswahl: '+trace.localSelection254:'')+(trace.routeAssessment289?'\nLokale Erfahrungsrangfolge: '+trace.routeAssessment289.examples+' Formulierungen / '+trace.routeAssessment289.classes+' Methodenklassen; Validierung '+trace.routeAssessment289.evaluation.correct+'/'+trace.routeAssessment289.evaluation.eligible+' (auswertbare Auslassproben); '+(trace.routeAssessment289.candidates.length?trace.routeAssessment289.candidates.map(c=>c.toolId+' / '+c.method+' · Score '+c.score+' · Merkmalsabdeckung '+c.featureCoverage+'%').join('; '):'keine belastbaren Kandidatenmerkmale')+' · Vorschlag, Modell prüft neue Formulierung':'')+(exclusions.length?'\nStatisch ausgeschlossene Kernfunktionen:\n'+exclusions.map(x=>'- '+x).join('\n'):'')+'\nModellentscheidungen: '+trace.decisions+(trace.localDecisions?' · lokale Entscheidungen: '+trace.localDecisions:'')+' · bestätigte Funktionsrückgaben: '+trace.receipts.length+'/'+(trace.resumes?MAX_TOTAL:MAX)+'\n'+trace.receipts.map((r,i)=>(i+1)+'. '+r.toolId+' / '+r.method+' · RequestID '+r.id+(r.readOnly?' · lesend':' · '+(r.effect||'isoliert'))+(r.share?' · '+r.share:'')).join('\n')+(trace.failures.length?'\nBegrenzungen/Fehler:\n'+trace.failures.map(x=>'- '+x).join('\n'):'')+(trace.attempts?.length?'\nAufrufversuche:\n'+trace.attempts.map(a=>'- '+a.toolId+' / '+a.method+' · '+a.state+(a.error?' · '+a.error:'')).join('\n'):'')+orderText230(trace)+'\nTechnische Rückgaben sind kein unabhängiger fachlicher Qualitätsnachweis.';
@@ -13370,11 +13384,12 @@ function diagnosisIntent291(task){
 if(diagnosisTestIntent292(task))return false;
 const q=primary286(task);
 if(/^erfahrungsdiagnose[.!? ]*$/iu.test(q))return true;
-const negative=/(?:negativ\w*\s+(?:erfahr\w*|rückgab\w*|aufträg\w*|ergebn\w*)|fehlgeschlagen\w*\s+(?:werkzeug\w*|aufruf\w*|aufträg\w*)|nichtantwort\w*|produktive\w*\s+fehler\w*)/iu.test(q);
-const investigation=/\b(?:untersuch\w*|analysier\w*|diagnostizier\w*|ermittl\w*|prüf\w*|ursach\w*|warum|weshalb)\b/iu.test(q);
-const technical=/\b(?:quellcode\w*|methodenvertr\w*|prüfnachweis\w*|sollwert\w*|testfall\w*|testfäll\w*|werkzeug\w*)\b/iu.test(q);
-const mutate=/(?:^|[.!?;\n]\s*|\b(?:und|anschließend|danach)\s+)(?:(?:bitte|jetzt|nun|direkt|sofort)\s+)*(?:repariere|implementiere|programmiere|lösche|installiere|ändere|behebe|überschreibe|aktiviere)\b/iu.test(q);
-return negative&&investigation&&technical&&!mutate;
+const negative=/(?:negativ\w*\s+(?:erfahr\w*|rückgab\w*|aufträg\w*|ergebn\w*)|fehlgeschlagen\w*\s+(?:werkzeug\w*|aufruf\w*|aufträg\w*)|nichtantwort\w*|produktive\w*\s+fehler\w*)/iu;
+const investigation=/\b(?:untersuch\w*|analysier\w*|diagnostizier\w*|ermittl\w*|prüf\w*|ursach\w*|warum|weshalb)\b/iu;
+const technical=/\b(?:quellcode\w*|methodenvertr\w*|prüfnachweis\w*|sollwert\w*|testfall\w*|testfäll\w*|werkzeug\w*)\b/iu;
+const mutate=/(?:^|[.!?;\n]\s*|\b(?:und|anschließend|danach)\s+)(?:(?:bitte|jetzt|nun|direkt|sofort)\s+)*(?:repariere|implementiere|programmiere|lösche|installiere|ändere|behebe|überschreibe|aktiviere)\b/iu;
+return !mutate.test(q)&&technical.test(q)&&!ActionFirst238.discussion(q)&&
+ ActionFirst238.requested(q,investigation,negative);
 }
 async function diagnosisPacket291(records,tools,project,guard){
 const rows=records.filter(r=>r.id.startsWith('order230:'+project+':')&&r.value?.plan?.kind==='productive'&&r.value?.observations?.some(o=>productiveObservation290(r.value.plan,o)?.kind==='negative')).sort((a,b)=>(b.value.updated||0)-(a.value.updated||0));
@@ -18017,7 +18032,7 @@ return errors.length>0&&errors.every(x=>/^(?:HTTP (?:404|429|503)(?: – .*)?|Ze
 // Keep compatibility scoped to the verified producer set for open-work-1.
 const previousProducer='2.3.389';
 const compatibleProducer=(record,legacy)=>record.version===version&&
- (record.htmlVersion===hostRelease||record.htmlVersion===previousProducer||legacy.includes(record.htmlVersion));
+ (record.htmlVersion===hostRelease||record.htmlVersion===previousProducer||record.htmlVersion==='2.3.390'||legacy.includes(record.htmlVersion));
 const checkpointVersions263=Object.freeze([171,172,173,174,175,182,183,184,185,186,187,188,189,190,191,192,193,194,195,196,197,198,203,204,205,206,211,212,213,214,215,216,217,218,219,220,221,222,223,224,225,226,227,230,231,232,245,246,247,248,249,250,251,257,258,259,260,261,262,263].map(n=>'2.3.'+n)),resumeVersions263=Object.freeze([107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149,150,151,152,153,154,155,156,157,165,166,167,168,169,170,171,172,173,174,175,184,185,186,187,188,189,190,191,192,193,194,195,196,197,198,203,204,205,206,211,212,213,214,215,216,217,218,219,220,221,222,223,224,225,226,227,230,231,232,245,246,247,248,249,250,251,257,258,259,260,261,262,263,292,293,294].map(n=>'2.3.'+n));
 function revisionCheckpointShape172(v,p,requestHash,pol,exp){
 if(!v||v.project!==p||v.requestHash!==requestHash||!compatibleProducer(v,checkpointVersions263)||v.state!=='incomplete'||v.controlledComparison||v.revisionPhase||!pol.revisionComparison||JSON.stringify(v.policy)!==JSON.stringify(pol)||v.experience?.readStatus!=='read'||exp.readStatus!=='read'||v.experience?.hash!==exp.hash||v.hostCalls!==0||v.testBatches!==0||v.testRequests!==0||!Array.isArray(v.decisions)||v.decisions.length!==0||!Array.isArray(v.observations)||v.observations.length!==2||!planningTransportFailure172(v.stopReason))return false;

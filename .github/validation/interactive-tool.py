@@ -584,6 +584,35 @@ def anchor_conflicts(path):
     finally:
         h.browser.close()
 
+def intent391(path):
+    app=src.replace('return {editTarget,creativeSelectTool',
+      'window.R={Chain222,Forge,ActionFirst238};return {editTarget,creativeSelectTool')
+    h.boot(path,app)
+    try:
+        # Run real send(), dialog selection, IndexedDB and receipts. Only provider answers are fixtures.
+        for question in [
+          'Dein Vergleich mit dem Rennpferd gefällt mir. Was würdest du vereinfachen? Der Werkzeugkasten bleibt geschlossen.',
+          'Stell dir vor, du wärst die Leiterin. Was würdest du zuerst ändern? Die Werkzeuge ruhen.',
+          'Es handelt sich zunächst ausschließlich um einen konzeptionellen Entwicklungsauftrag. Wie würdest du positive und negative Erfahrungen nutzen? Welche möglichen Ursachen gibt es? Keine Werkzeugentwicklung.',
+          'Rein theoretisch gefragt, warum sind negative Ergebnisse bei Werkzeugen hilfreich? Keine technischen Aktionen.',
+          'Dein Vergleich mit dem Atelier war schön. Wie klingt eine Geschichte über zwei Werkzeuge?']:
+            row,calls=h.submit(question,'Eine ruhige Erzählung.')
+            assert len(calls)==1 and 'ruhige Erzählung' in row['t'] and not row['cognition'].get('executions'),row['t'][:200]
+        assert h.ev("""async()=>!(await T.Storage.all('memory')).some(r=>/^(diagnosis291|order230):/.test(r.id))""")
+        for q,want in [('Ermittle durch eine rein lesende Bestandsabfrage die Werkzeug-ID. Keine Fortsetzung des Bauauftrags.',False),
+                       ('„Diagnostiziere den Patchkonflikt“ ist ein Beispiel.',False),
+                       ('Diagnostiziere den Patchkonflikt nicht.',False),
+                       ('Warum scheitert der Patchanker?',True),('Bauauftragsdiagnose C2',True)]:
+            assert h.ev('q=>R.Forge.diagnosisIntent382(q)',q)==want,q
+        assert h.ev("()=>R.Chain222.matches('Bitte vergleiche die Werkzeuge aus diesem Projekt.')")
+        assert h.ev("()=>R.Chain222.diagnosisIntent291('Untersuche die negativen Erfahrungen mit meinen Werkzeugen.')")
+        for q,marker in [('Bauauftragsdiagnose','Kein offener Patch'),('Erfahrungsdiagnose','Lesende Erfahrungsdiagnose')]:
+            row,calls=h.submit(q)
+            assert not calls and marker in row.get('localDisplay',row['t']),row['t'][:240]
+        print('391: conversation, denied and affirmative diagnostics, local commands OK',flush=True)
+    finally:
+        h.browser.close()
+
 def binding390(path):
     app=src.replace('const Learning306=','window.ow=OpenWork305;const Learning306=').replace('return {editTarget,creativeSelectTool','window.boundTool=toolAction;return {editTarget,creativeSelectTool')
     h.boot(path,app)
@@ -2173,7 +2202,7 @@ def recall_transfer(path):
 
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,binding390,refinement390,choices390,receipts390,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,retained_anchor390,persistent_conflict):
+    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,intent391,binding390,refinement390,choices390,receipts390,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,retained_anchor390,persistent_conflict):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
