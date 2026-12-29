@@ -2032,6 +2032,19 @@ def single_local(path):
         o,=[o for o in rec['observations'] if o['origin']=='model-call' and o['status']=='returned']
         assert not calls and o['data']['words']==3 and o['data']['letters']==9 and rec['result']['gates']['confirmedLocalUse'],str(rec['result'])[:450]
         assert h.ev('steps')==3 and not rec['result']['domainCompletionVerified']
+        optional=q.replace('Nutze vorhandene','Nutze bei Bedarf vorhandene')
+        h.ev('window.steps=0')
+        row,calls=h.submit(optional,approve=[True]*3)
+        assert not calls and h.ev('steps')==3
+        assert h.ev("""([required,optional])=>{
+          const a={id:'R1',quote:'Ermittle die aktive Version.'};
+          const o={origin:'model-call',status:'returned',toolId:'host:tools',method:'inspect',requestId:'A',evidenceId:'A',dataIncluded:true,data:{version:3}};
+          const v={answer:'Version 3',requirements:[{id:'R1',status:'supported',evidence:['A'],note:'Ausgelesen'}]};
+          const gate=q=>ow.finalize(v,[a],[o],{...ow.policy(q),localMethods385:true},null,null,null,null,q).gates;
+          return gate(required).confirmedLocalUse===false&&!('confirmedLocalUse' in gate(optional))&&
+            gate(optional+' Nutze vorhandene lokale Methoden für die Endkontrolle.').confirmedLocalUse===false;
+        }""",[q,optional])
+        print('393: optional local method remains callable, mandatory use still needs its own receipt',flush=True)
         print('One host measurement covers both requested metrics, no compulsory chain or extra planning')
     finally:
         h.browser.close()
