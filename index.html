@@ -7702,9 +7702,10 @@ return checked&&q?term(q):null;
 function gate(signal,p){signal?.throwIfAborted();Local65.allowed();if(p!==undefined&&p!==FidorlaProjects.id())throw Error('Projekt gewechselt.');}
 function queryTerms(q){
 if(!safe(q)||privateTerm(q))throw Error('Nur öffentliche Suchfragen mit 2–400 Zeichen; keine Zugangsdaten, privaten Angaben oder URLs.');
-const cleaned=term(q.replace(/^(?:bitte\s+)?(?:was ist|was sind|wie funktioniert|erkläre|untersuche|vergleiche|finde heraus|welche|welcher|welches)\s+/iu,'').replace(/[?!]+$/u,''));
+const cleaned=term(q.split(/[!?;\n]/u,1)[0].replace(/^(?:bitte\s+)?(?:was ist|was sind|wie funktioniert|erkläre|untersuche|vergleiche|finde heraus|welche|welcher|welches)\s+/iu,'').replace(/[?!]+$/u,''));
 const words=cleaned.split(' '),short=words.slice(0,12).join(' ').slice(0,180);
-return [safe(short)?short:q.slice(0,180)];
+if(!safe(short))throw Error('Kein eindeutiger öffentlicher Suchbegriff.');
+return [short];
 }
 function planProviders(q){
 const tech=/\b(?:github|javascript|typescript|python|html|css|software|bibliothek|framework|api|programmier\w*|repository|open.source)\b/iu.test(q);
@@ -7950,7 +7951,8 @@ function decide(t,plan={},p=FidorlaProjects.id()){
 const q=clean(t),requested=explicitSearch(q),candidate=clean(plan.researchTerm);
 if(typeof CognitiveEngine!=='undefined'&&CognitiveEngine.singleUse(q))return {needed:false,blocked:'Einmaliger Kontext bleibt lokal'};
 if(!requested&&typeof ActionFirst238!=='undefined'&&ActionFirst238.discussion(q))return {needed:false};
-const grounded=candidate.length>=3&&candidate.length<=180&&q.toLocaleLowerCase().includes(candidate.toLocaleLowerCase())&&!personal(candidate);
+const question=clean(String(t).split(/[!?;\n]/u,1)[0]);
+const grounded=candidate.length>=3&&candidate.length<=180&&question.toLocaleLowerCase().includes(candidate.toLocaleLowerCase())&&!personal(candidate);
 const uncertain=plan.researchNeeded===true&&grounded;
 const semanticFresh=uncertain&&plan.researchCurrent===true&&current(q)&&!!publicTopic(candidate)&&!/\b(?:etwas|neues|spannendes|idee[n]?|vorschlag|inspiration|heute|morgen|jetzt|aktuell|gerade|zeit)\b$/iu.test(candidate);
 const fresh=strongCurrent(q)||semanticFresh;
@@ -7961,9 +7963,9 @@ if(disabled.has(p)||prohibited(q)||Local65.offline())return {needed:true,blocked
 if(q.length>400||personal(q)||/^(?:schreib\w*|dichte|übersetze|formatiere|komponiere|erstelle|korrigiere|überarbeite)\b/iu.test(q))return {needed:true,blocked:'Private, umfangreiche oder nicht öffentliche Aufgabe; keine automatische Übertragung',reason,current:fresh};
 const stop=new Set('wer was wann wo wie welche welcher welches warum wieso ist sind war waren wird wurde werden hat haben der die das den dem des ein eine einen einer und oder von im in am an auf für zu mit aktuell aktuelle aktuellen derzeit momentan heute gestern morgen neueste neuesten zurzeit bitte sag mir über gibt es gibt stand jetzt'.split(' '));
 // Do not append a second statement or a signature to a public question.
-const terms=clean(String(t).split(/[!?;\n]/u,1)[0]).replace(/[^\p{L}\p{N} ._-]/gu,' ').split(/\s+/).filter(w=>w&&!stop.has(w.toLocaleLowerCase())).join(' ').slice(0,180);
-const topic=discoveryTopic(q);
-const query=applicationQuery(topic||(semanticFresh?publicTopic(candidate):''),q)||(grounded?candidate:terms);
+const terms=question.replace(/[^\p{L}\p{N} ._-]/gu,' ').split(/\s+/).filter(w=>w&&!stop.has(w.toLocaleLowerCase())).join(' ').slice(0,180);
+const topic=discoveryTopic(question);
+const query=applicationQuery(topic||(semanticFresh?publicTopic(candidate):''),question)||(grounded?candidate:terms);
 if(query.length<3||personal(query)||!grounded&&!topic&&query.split(/\s+/u).length>8)return {needed:true,blocked:'Kein sicherer, hinreichend konkreter öffentlicher Suchbegriff',reason,current:fresh};
 return {needed:true,current:fresh,reason,query};
 }
