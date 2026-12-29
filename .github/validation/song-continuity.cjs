@@ -9,6 +9,8 @@ function section(start,end){
 }
 const moduleSource=name=>section('const '+name+'=(()=>{','\n})();')+'\n})();\n';
 const code=['ActionFirst238','Works221','Core210','SongRecall279','Experience217','FidorlaTaskMemory304','CognitiveEngine','WorkContinuity293','ExperienceTransfer296','Identity','Appearance','Education270','Recall268'].map(moduleSource).join('\n')+
+ section('const Growth77=','const Goal78=')+
+ section('const Creative64=','const Language66=')+
  section('function promptRevision266','const Profile227=')+
  section('function creativeText264','function creativeModel264')+
  section('async function askWithTaskMemory','return {ask:askWithTaskMemory')+
