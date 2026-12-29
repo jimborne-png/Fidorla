@@ -1646,7 +1646,7 @@ def independent_checks(path):
     finally:
         h.browser.close()
 
-def retained_anchor390(path):
+def retained_anchor390(path,paused=False):
     def lines(*items):
         return '\n'.join([*map(json.dumps,items),'{"done":true}'])
     def job():
@@ -1667,7 +1667,19 @@ def retained_anchor390(path):
         assert saved['edits']==blocks and saved['conflicts379']['pending'][0]['last']=='overlap',str(row)[:570]+str(saved['conflicts379']['pending'][0])[:320]
         row,calls=h.submit('Bauauftragsdiagnose')
         assert not calls and 'Änderung 4 · Basis' in row['t'] and '<header>' not in row['t'] and job()['patch']==saved
-        row,calls=h.submit('Bauauftrag fortsetzen',proposal,review,approve=[True,False,True,True,True])
+        if paused:
+            for tries in [2,1]:
+                row,calls=h.submit('Bauauftrag fortsetzen',*[lines()]*tries,approve=[True,False,True])
+                assert len(calls)==tries and job()['patch']['edits']==blocks
+            assert job()['patch']['conflicts379']['pending'][0]['failures384']==4
+            assert calls[0][0]['repair'][0]['mode']=='disjoint' and calls[0][0]['repair'][0]['freeAnchors']==[]
+            h.browser.close()
+            h.boot(path,src)
+            row,calls=h.submit('Weiter!',proposal,review,approve=[True,False,True,True,True])
+            assert calls[0][0]['repair'][0]['mode']=='replacement'
+            print('393: four failures, restart, explicit recovery with changed strategy and preserved edits OK',flush=True)
+        else:
+            row,calls=h.submit('Bauauftrag fortsetzen',proposal,review,approve=[True,False,True,True,True])
         assert calls[0][0]['repair'][0]['ownerIndex']==0 and len(calls[0][0]['repair'][0]['occupied'])==4
         expected=base
         for b in [*blocks,change]:
@@ -1677,6 +1689,9 @@ def retained_anchor390(path):
         print('Four isolated edits, retained base anchor, overlap, consent and verified single-owner alternative OK',flush=True)
     finally:
         h.browser.close()
+
+def paused393(path):
+    retained_anchor390(path,True)
 
 def persistent_conflict(path):
     # Simulated provider. Real Router, IndexedDB, SHA-256, approvals and iframe.
@@ -2444,9 +2459,90 @@ def reuse392(path):
     finally:
         h.browser.close()
 
+def thread393(path):
+    # Real send, persistent browser profile, build register, patch guards and router.
+    app=src.replace('return {editTarget,creativeSelectTool',
+      'window.R={OpenWork305,Chain222,Recall268,ActionFirst238,FidorlaTaskMemory304,Evidence75};return {editTarget,creativeSelectTool')
+    def job():
+        return h.ev("()=>R.Evidence75.read()")
+    def stream(*edits):
+        return '\n'.join([*map(json.dumps,edits),'{"done":true}'])
+    h.boot(path,app)
+    try:
+        row,calls=h.submit('PoNe – Rückmeldung zur Orientierung. Beim Patchkonflikt C7 war der Strategiewechsel gut. Die Werkzeugliste allein hat mir wenig geholfen.', 'Danke für die Rückmeldung.')
+        assert len(calls)==1 and row['cognition']['route']=='Gespräch' and not row['cognition']['effects'],row
+        assert not h.ev("()=>R.ActionFirst238.orientation('Bitte speichere dieses Feedback als Erfahrung.')")
+        assert not h.ev("()=>R.ActionFirst238.orientation('Feedback zum Entwurf. Prüfe den Patch jetzt.')")
+        row,calls=h.submit('Feedback zum Werkzeugbau. Deine Einschätzung war hilfreich.',429)
+        assert len(calls)==1 and not row['cognition'].get('executions')
+        print('393: feedback, one bounded failed post, separate storage and action requests OK',flush=True)
+        for q,ids in [('Suche den Reparaturweg zum Patchkonflikt C1',[3]),('Zeige mir Chatbeitrag C1 zum Reparaturweg',[1,2]),('Lösungsweg für Konflikt C9',[])]:
+            found=h.ev("""q=>R.Recall268.select({turns:['Winterlied','Schnee','Patchkonflikt C1. Reparaturweg offen.'].map((t,i)=>({role:i===1?'assistant':'user',project:'legacy',t}))},'legacy',q).records.map(x=>x.id)""",q)
+            assert found==ids,(q,found)
+        q='Setze die unterbrochene Entwicklung meines Farbklangs V2 auf Grundlage der gesicherten Änderungen selbständig fort.'
+        assert h.ev("""q=>{const c=R.Chain222,p=c.plan230(q);return p.kind==='development'&&p.noNew&&c.progress230(p,[{toolId:'host:tools',method:'list',id:'ok',result:[]}]).every(x=>!x.done)}""",q)
+        result=h.ev("""()=>{
+          const q='Erarbeite einen alternativen Reparaturweg für Patchkonflikt C7.';
+          const r={id:'R1',quote:q},o={toolId:'host:memory',method:'chat_search',status:'returned',origin:'model-call',requestId:'receipt',evidenceId:'receipt',dataIncluded:true,data:{records:[]}};
+          const v={answer:'Alternativer Reparaturweg erfolgreich durchgeführt.',requirements:[{id:r.id,status:'supported',evidence:['receipt']}]};
+          return R.OpenWork305.finalize(v,[r],[o],R.OpenWork305.policy(q),null,null,null,null,q);
+        }""")
+        assert result['state']=='incomplete' and result['requirements'][0]['status']=='open',result
+        print('393: host rejects catalog and memory receipts as sole evidence for an actual repair OK',flush=True)
+        large=fixture.replace('</head>','<!--'+'Basis '*2300+'--></head>')
+        h.submit(holdout,large,review,approve=[True])
+        first,=h.ev("()=>T.Storage.all('tools')")
+        a=dict(before='<body>',after='<body><span>Licht</span>')
+        b=dict(before='</body>',after='<footer>Nacht</footer></body>')
+        noop=dict(before='<span>Licht</span>',after='<span>Licht</span>')
+        h.submit('Erweitere Werkzeug-ID '+first['id']+' um eine Anzeige und eine Fußzeile.',stream(a,b,noop),stream(noop),approve=[True])
+        saved=job()
+        assert saved['patch']['edits']==[a,b]
+        h.browser.close()
+        h.boot(path,app)
+        for task in [q,'Setze den Bauauftrag '+saved['id']+' für Farbklang V2 fort.', 'Bitte nimm die unterbrochene Entwicklung für Werkzeug-ID '+first['id']+' wieder auf.']:
+            row,calls=h.submit(task,approve=[False])
+            assert not calls and 'nicht freigegeben' in row['t'] and job()==saved,row
+        row,calls=h.submit('Setze Bauauftrag '+saved['id']+' mit Ausgangsversion 5 fort.')
+        assert not calls and 'Ausgangsversion' in row['t'] and job()==saved
+        for bad in [q+' Werkzeug-ID '+saved['id'],q.replace('V2','V8'),q.replace('Farbklangs','Schwebeboots'),q.replace('V2','V2 für Bauauftrag 11111111-1111-4111-8111-111111111111')]:
+            row,calls=h.submit(bad)
+            assert not calls and 'Auftragsinventur' in row['t'] and job()==saved
+        reg=h.ev('()=>R.Evidence75.read().then(R.Evidence75.resumeCommand)').split(': ')[1]
+        h.submit('Auftrag pausieren: '+reg)
+        row,calls=h.submit('Setze den Bauauftrag '+reg+' fort.',approve=[False])
+        assert not calls and job()==saved
+        row,calls=h.submit('Zeige mir den konkreten Reparaturweg für C1.')
+        assert not calls and 'Isolierter Ersatz' in row['t'] and row['cognition']['buildRef393']['id']==saved['id'],row
+        assert h.ev("""async row=>{
+         const fn=R.FidorlaTaskMemory304.buildIntent;
+         for(const last of [{...row,withdrawn:true},{...row,project:'other'},{...row,cognition:{...row.cognition,scope:'once'}},{...row,cognition:{}}])
+          if(await fn('Weiter','legacy',last))return false;
+         return (await fn('Setze fort','legacy',row)).job.id===row.cognition.buildRef393.id;
+        }""",row)
+        row,calls=h.submit('Dann mach.',approve=[False])
+        assert not calls and 'nicht freigegeben' in row['t'] and job()==saved
+        print('393: restart, tool/job/register IDs, paused slot, conflict vs chat, short continuation and refusals OK',flush=True)
+        # Throttle one free provider, leave several of its models available and one eligible alternative.
+        h.ev('window.audioTest=true')
+        providers=[]
+        def intercept(route):
+            req=route.request
+            if req.method=='GET':return route.fallback()
+            providers.append('gemini' if 'googleapis.com' in req.url else 'groq')
+            route.fulfill(status=429,json={'error':{'message':'fixture'}},headers={'Access-Control-Allow-Origin':'*'})
+        for prefix in ['https://generativelanguage.googleapis.com/**','https://api.groq.com/**']:
+            h.page.route(prefix,intercept)
+        row,_=h.submit(q,approve=[True,False,True])
+        assert len(providers)==2 and len(set(providers))==2,(providers,row['t'][:320])
+        assert job()['patch']['edits']==[a,b] and h.ev("()=>T.Storage.all('tools')")==[first]
+        print('393: two simulated 429s, isolated providers, unchanged two-post limit and retained patch OK',flush=True)
+    finally:
+        h.browser.close()
+
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,intent391,source391,binding390,refinement390,choices390,receipts390,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,retained_anchor390,persistent_conflict,orchestra392,links392,stage392,reuse392,build392):
+    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,intent391,source391,binding390,refinement390,choices390,receipts390,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,retained_anchor390,persistent_conflict,orchestra392,links392,stage392,reuse392,build392,thread393,paused393):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
