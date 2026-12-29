@@ -584,6 +584,94 @@ def anchor_conflicts(path):
     finally:
         h.browser.close()
 
+def source391(path):
+    app=src.replace('return {editTarget,creativeSelectTool',
+      'window.R={Chain222,Source234,EvidenceCycle300,EvidenceJournal327};return {editTarget,creativeSelectTool')
+    h.boot(path,app)
+    try:
+        # Simulated answer. The required input is checked separately against the running script.
+        for name in ['GitHub196.gate','Source234.locate']:
+            question='Welche Aufgabe erfüllt '+name+'? Untersuche dazu den lokalen Funktionsquelltext. Keine Änderungen oder Funktionstests.'
+            row,calls=h.submit(question,'Statische Einschätzung aus einem Ausschnitt.',json.dumps(dict(edits=[])),approve=[True])
+            assert len(calls)==2 and 'Statische Einschätzung' in row.get('localDisplay',row['t']),row['t'][:360]
+            obs=calls[0][0]['evidenceCycle']['observations']
+            assert len(obs)==1 and obs[0]['kind']=='source_read' and obs[0]['status']=='returned'
+            d=obs[0]['data']
+            assert d['qualified']==name and d['code'] in src and d['code'].startswith('function '+name.split('.')[1]+'(')
+            assert h.ev("""async d=>(await R.EvidenceJournal327.lastRead('legacy',d.id)).data.code===d.code""",d)
+        row,calls=h.submit(question,approve=[False])
+        assert not calls and 'SOURCE_TRANSFER_DECLINED' in row.get('localDisplay',row['t'])
+        row,calls=h.submit(question.replace(name,'Other.notRegistered'))
+        assert not calls and 'offen' in row.get('localDisplay',row['t']),row['t'][:180]
+        row,calls=h.submit(question+' Nur lokal.')
+        assert not calls and 'function locate(' in row.get('localDisplay',row['t'])
+        for extra in [' Keine Werkzeugaufrufe.', ' auf GitHub.']:
+            assert not h.ev('q=>R.EvidenceCycle300.sectionRequest(q)?.analysis',question+extra)
+        # The planner stops after metadata. One retry must get the cursor and real source IDs.
+        before=len(h.posts)
+        ref=h.ev("async()=>R.Source234.locate(await R.Source234.active(),'GitHub196.decode').id")
+        def plan(*actions):return json.dumps(dict(actions=list(actions),reason='Simulierte Methodenwahl'))
+        h.queue[:]=[plan(dict(kind='source_search',term='GitHub')),plan(),
+                    plan(dict(kind='source_search',term='GitHub',offset=8)),
+                    plan(dict(kind='source_read',term=ref))]
+        h.ev('''()=>{window.cycle=R.EvidenceCycle300.run('Finde die Deklarationen für GitHub. Lies anschließend die benötigten Funktionsquelltexte.','legacy',new AbortController().signal,{});}''')
+        h.page.get_by_role('button',name='Abbrechen',exact=True).last.click(timeout=10000)
+        evidence=h.ev('async()=>(await cycle).evidence')
+        packets=[x[0] for x in h.posts[before:]]
+        assert len(packets)==4 and packets[2]['observations'][0]['nextOffset']==8
+        assert any(d['id']==ref for d in packets[3]['confirmedSourceRefs'])
+        assert [x['status'] for x in evidence['observations']]==['returned','returned','declined']
+        assert sum(d['status']=='incomplete' for d in evidence['decisions'])==1
+        assert 'abgelehnt' in h.ev('async()=>R.EvidenceCycle300.missingSource(await cycle)')
+        # Repository excerpts cannot satisfy local, wrong-file or wrong-commit requests.
+        checks=h.ev("""()=>{
+          const c=R.Chain222,q='Untersuche den Quellcode von index.html auf GitHub', sha='b'.repeat(40);
+          const data={repository:'jimborne-png/Fidorla',branch:'main',commit:sha,tree:sha,blob:sha,sha256:'c'.repeat(64),path:'index.html',verified:true,code:'var a=3;',characters:100,offset:10};
+          const ok=(text,extra={})=>c.progress230(c.plan230(text),[{id:'test',toolId:'host:github',method:'read',readOnly:true,result:{...data,...extra}}])[0].done;
+          return [ok(q),ok(q+' Commit '+sha),ok(q+' Commit '+'a'.repeat(40)),ok(q,{verified:false}),ok(q,{code:''}),ok(q,{path:'sw.js'}),ok(q,{offset:99}),ok('Untersuche den lokalen Quellcode der Hauptanwendung.'),ok(q,{repository:'other/app'}),ok(q+' Offset 6'),ok(q+' und sw.js'),ok(q.replace('index.html','manifest.json')),
+            ok(q.replace('index.html','„sw.js“')),ok(q+' Commit „'+'a'.repeat(40)+'“'),
+            c.progress230(c.plan230(q+' und sw.js'),[])[0].label.includes('undefined')];
+        }""")
+        assert checks==[True,True]+13*[False],checks
+        print('391: named functions, real local reads, scoped consent, offline-only, stale ID and GitHub receipt constraints OK',flush=True)
+    finally:
+        h.browser.close()
+
+def intent391(path):
+    app=src.replace('return {editTarget,creativeSelectTool',
+      'window.R={Chain222,Forge,ActionFirst238};return {editTarget,creativeSelectTool')
+    h.boot(path,app)
+    try:
+        # Run real send(), dialog selection, IndexedDB and receipts. Only provider answers are fixtures.
+        for question in [
+          'Dein Vergleich mit dem Rennpferd gefällt mir. Was würdest du vereinfachen? Der Werkzeugkasten bleibt geschlossen.',
+          'Stell dir vor, du wärst die Leiterin. Was würdest du zuerst ändern? Die Werkzeuge ruhen.',
+          'Es handelt sich zunächst ausschließlich um einen konzeptionellen Entwicklungsauftrag. Wie würdest du positive und negative Erfahrungen nutzen? Welche möglichen Ursachen gibt es? Keine Werkzeugentwicklung.',
+          'Rein theoretisch gefragt, warum sind negative Ergebnisse bei Werkzeugen hilfreich? Keine technischen Aktionen.',
+          'Dein Vergleich mit dem Atelier war schön. Wie klingt eine Geschichte über zwei Werkzeuge?']:
+            row,calls=h.submit(question,'Eine ruhige Erzählung.')
+            assert len(calls)==1 and 'ruhige Erzählung' in row['t'] and not row['cognition'].get('executions'),row['t'][:200]
+        row,calls=h.submit('Nur konzeptionell, welche Möglichkeiten hast du für GitHub und Quellcode? Ohne Werkzeugaufrufe.','Ein Überblick.')
+        tools=calls[0][0]['context']['callableTools']
+        assert len(calls)==1 and {t['id'] for t in tools}=={'host:github','host:source'}
+        assert all('read' in t['methods'] and 'code' not in t for t in tools) and not row['cognition'].get('executions')
+        _,calls=h.submit('Wie geht es dir?','Hallo!')
+        assert len(calls)==1 and 'callableTools' not in calls[0][0]['context']
+        assert h.ev("""async()=>!(await T.Storage.all('memory')).some(r=>/^(diagnosis291|order230):/.test(r.id))""")
+        for q,want in [('Ermittle durch eine rein lesende Bestandsabfrage die Werkzeug-ID. Keine Fortsetzung des Bauauftrags.',False),
+                       ('„Diagnostiziere den Patchkonflikt“ ist ein Beispiel.',False),
+                       ('Diagnostiziere den Patchkonflikt nicht.',False),
+                       ('Warum scheitert der Patchanker?',True),('Bauauftragsdiagnose C2',True)]:
+            assert h.ev('q=>R.Forge.diagnosisIntent382(q)',q)==want,q
+        assert h.ev("()=>R.Chain222.matches('Bitte vergleiche die Werkzeuge aus diesem Projekt.')")
+        assert h.ev("()=>R.Chain222.diagnosisIntent291('Untersuche die negativen Erfahrungen mit meinen Werkzeugen.')")
+        for q,marker in [('Bauauftragsdiagnose','Kein offener Patch'),('Erfahrungsdiagnose','Lesende Erfahrungsdiagnose')]:
+            row,calls=h.submit(q)
+            assert not calls and marker in row.get('localDisplay',row['t']),row['t'][:240]
+        print('391: conversation, denied and affirmative diagnostics, local commands OK',flush=True)
+    finally:
+        h.browser.close()
+
 def binding390(path):
     app=src.replace('const Learning306=','window.ow=OpenWork305;const Learning306=').replace('return {editTarget,creativeSelectTool','window.boundTool=toolAction;return {editTarget,creativeSelectTool')
     h.boot(path,app)
@@ -703,10 +791,10 @@ def receipts390(path):
           altered.observations.at(-1).resultHash='0'.repeat(64);
           const blocker={...old,id:id+'-blocked',time:r.time+1,hostCalls:0,testBatches:0,testRequests:0,decisions:[],observations:old.observations.slice(0,1),plan:null,
            stopReason:'Fortsetzung nicht bestätigt: Vorheriger Nachweis hat kein kompatibles oder sicheres Format. Kein automatischer Neustart.'};
-          return [await accept(old),await accept(old,[{id:blocker.id,value:blocker}]),await accept(altered),await accept({...old,version:'other'}),
+          return [await accept({...r,htmlVersion:'2.3.390'}),await accept(old),await accept(old,[{id:blocker.id,value:blocker}]),await accept(altered),await accept({...old,version:'other'}),
             await accept({...old,htmlVersion:'99.0.0'}),await accept({...old,project:'other'})];
         }""",r['id'])
-        assert checks==[True,True,False,False,False,False],checks
+        assert checks==[True,True,True,False,False,False,False],checks
         h.browser.close()
         h.boot(path,app)
         after=h.ev(run,False)
@@ -2173,7 +2261,7 @@ def recall_transfer(path):
 
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,binding390,refinement390,choices390,receipts390,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,retained_anchor390,persistent_conflict):
+    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,intent391,source391,binding390,refinement390,choices390,receipts390,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,retained_anchor390,persistent_conflict):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
