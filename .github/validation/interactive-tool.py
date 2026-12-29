@@ -2351,13 +2351,13 @@ def links392(path):
               dict(pageid=402,title='Fremd',extract='Niemals weiterreichen.')] }},headers={'Access-Control-Allow-Origin':'*'})
         h.page.route('https://de.wikipedia.org/**',intercept)
         q='Lies https://de.wikipedia.org/wiki/Sonar'
-        row,calls=h.submit(q,approve=[True,False])
+        row,calls=h.submit(q,approve=[False])
         assert not calls and len(queries)==1 and queries[0]['titles']==['Sonar'] and 'generator' not in queries[0]
         assert 'Akustische Impulse' in row['t'] and 'Niemals' not in row['t'],row['t']
         for target in ['https://de.wikipedia.org/wiki/Sonar?token=secret','http://127.0.0.1/','https://de.wikipedia.org.evil.invalid/wiki/Sonar']:
             row,calls=h.submit('Lies '+target)
             assert not calls and len(queries)==1 and 'keine Seite' in row['t'],row['t']
-        row,calls=h.submit(q,approve=[False])
+        row,calls=h.submit('Lies https://de.wikipedia.org/wiki/Mein_Kennwort')
         assert not calls and len(queries)==1
         def metadata(route):
             r=route.request
@@ -2368,10 +2368,10 @@ def links392(path):
             route.fulfill(json=data,headers={'Access-Control-Allow-Origin':'*'})
         h.page.route('https://api.github.com/**',metadata)
         h.page.route('https://api.crossref.org/**',metadata)
-        row,calls=h.submit('Vergleiche https://github.com/demo/sound und https://doi.org/10.1234/abc',approve=[True,False])
+        row,calls=h.submit('Vergleiche https://github.com/demo/sound und https://doi.org/10.1234/abc',approve=[False])
         assert not calls and len(queries)==3 and queries[-2]['q']==['repo:demo/sound'] and queries[-1]['filter']==['doi:10.1234/abc'],queries
         assert 'Klangwerkstatt' in row['t'] and 'Schallwellen' in row['t'] and 'Niemals' not in row['t'],row['t']
-        print('392: exact public reference only, unapproved, unrelated and unsupported targets excluded',flush=True)
+        print('392: exact public reference only, private, unrelated and unsupported targets excluded',flush=True)
     finally:
         h.browser.close()
 
@@ -2412,7 +2412,7 @@ def stage392(path):
         <script>const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
         let points=0;canvas.onclick=()=>ctx.fillText('Bojen '+(++points),20,20*points);</script></body></html>'''
         partial={'choices':[{'message':{'content':'<html><script>UNVERIFIED'},'finish_reason':'length'}]}
-        row,calls=h.submit(q,plan,partial,game,approve=[True]*3)
+        row,calls=h.submit(q,plan,partial,game,approve=[True]*2)
         assert len(calls)==3 and len(queries)==2 and all('Fjord' not in x for x in queries),row
         assert 'Landmarken dienen' in calls[-1][0]['request'] and 'UNVERIFIED' not in str(calls[-1]),calls[-1]
         assert q in calls[-1][0]['request'] and 'wikipedia.org' in row.get('localDisplay',row['t'])

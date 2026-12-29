@@ -7476,7 +7476,7 @@ function discussion(q){
 // Distinguish the subject of a comment from a new instruction.
 function orientation(q){
  const t=instruction(q);
- return /\b(?:feedback|rückmeldung|pone|lernorientierung|denkimpuls|reflektiere|was lernst du|was würdest du anders)\b/iu.test(t)&&
+ return /\b(?:feedback|rückmeldung|pone|lernorientierung|denkimpuls)\b/iu.test(t)&&
   !/\b(?:speichere?|merke?|notiere|behalte|schreib|sichere|ermittle|lies|suche|zeige|überprüfe|prüfe|teste|starte|entwickle|baue|nutze|rufe|setze|recherchiere|untersuche|analysiere|repariere|ändere|führe|fortsetzen|wiederaufnehmen)\b/iu.test(t.replace(/\b(?:nicht|ohne|keine?)\s+(?:speichern|merken|prüfen|fortsetzen|wiederaufnehmen)\b/giu,''))&&
   !/\b(?:chatbeitrag|gesprächsbeitrag|requestid|aufrufnachweis)\b/iu.test(t);
 }
@@ -7604,6 +7604,9 @@ const plain=(x,max=900)=>typeof x==='string'?x.replace(/<[^>]*>/g,' ').replace(/
 const safe=x=>typeof x==='string'&&x.length>=2&&x.length<=400&&isNonSensitiveWorkText(x)&&!/(?:github_pat_|ghp_|https?:\/\/|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b(?:iban|kontonummer|telefonnummer|kundennummer|privatadresse)\b|\b\d{7,}\b)/iu.test(x);
 const term=x=>typeof x==='string'?x.replace(/\s+/gu,' ').trim():'';
 const uniq=a=>[...new Set(a)];
+function privateTerm(t){
+ return /\b(?:private?\p{L}*|vertraulich\p{L}*|passwort|kennwort|zugangsdaten|api[-_ ]?key|token|secret|bearer|session[-_ ]?id|chatverlauf|gesprächsverlauf|chatbeitrag|C\d+|mein(?:e[nrms]?)?|unser(?:e[nrms]?)?|ich heiße|ich wohne|geboren|telefon|handynummer|anschrift|straße|strasse|postleitzahl|iban)\b|[\p{L}]+(?:straße|strasse|gasse|weg)\s+\d|[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}|[a-z\d_-]{28,}|(?:\+?\d[ ()\-./]*){8,}|[\w.+-]+@/iu.test(t);
+}
 // Resolve explicit references through existing public APIs only. Never fetch the pasted URL.
 function linkTarget(text){
  const u=new URL(text);
@@ -7638,7 +7641,7 @@ async function linked(q,signal,p){
  try{targets=links.map(linkTarget);}catch{throw Error(unsupported)}
  if(targets.some(x=>!x))throw Error(unsupported);
  gate(signal,p);
- if(!await Modal.confirm('Diese öffentlichen Verweise über die Fachquellen prüfen? Ich rufe Auszüge bzw. Projektdaten ab, keine vollständigen Seiten.',{details:links.join('\n'),signal}))throw Error('Kein Link abgerufen.');
+ if(privateTerm(q.replace(/https?:\/\/[^\s<>"]+/giu,''))||links.some(link=>privateTerm(decodeURIComponent(new URL(link).pathname).replace(/_/g,' '))))throw Error(unsupported);
  const attempts=[],rows=[];
  for(const [i,target] of targets.entries()){
   gate(signal,p);
@@ -7821,16 +7824,18 @@ return {state:rows.length?'sources-retrieved':result.attempts.some(x=>x.state===
 async function run(q,signal,p=FidorlaProjects.id(),progress=()=>{}){
 if(/https?:\/\//iu.test(q))return linked(q,signal,p);
 const id=crypto.randomUUID();progress('Recherche · erste Quellenrunde');
-const first=await collect({query:q},signal,p);gate(signal,p);
+if(privateTerm(q)||typeof AutoWeb308!=='undefined'&&(AutoWeb308.prohibited(q)||AutoWeb308.personal(q))||
+ typeof CognitiveEngine!=='undefined'&&CognitiveEngine.singleUse(q))throw Error('Keine eindeutig öffentliche Suchfrage. Nichts abgerufen.');
+const first=await collect({query:q},signal,p,true);gate(signal,p);
 let rows=first.sources,attempts=first.attempts,analysis=null,notes=[];
 if(first.state==='declined')return {...first,id,analysis:null,notes:['Nutzerfreigabe abgelehnt.']};
 if(rows.length&&Router.hasText()){
 progress('Recherche · Quellen vergleichen und Lücken bestimmen');
 try{analysis=await analyze(q,rows,signal,p);}catch(e){gate(signal,p);notes.push('Erste KI-Auswertung nicht bestätigt; Rohquellen bleiben verfügbar.');}
-const follow=analysis?.followup?.filter(x=>!attempts.some(a=>a.query.toLowerCase()===x.toLowerCase()))||[];
+const follow=analysis?.followup?.filter(x=>!privateTerm(x)&&!attempts.some(a=>a.query.toLowerCase()===x.toLowerCase()))||[];
 if(follow.length){
 const providers=planProviders(q);
-if(await Modal.confirm('Zweite Suchrunde für die erkannten Wissenslücken freigeben?',{details:JSON.stringify({terms:follow,providers,open:analysis.open},null,2),signal})){
+if(follow.every(x=>q.toLowerCase().includes(x.toLowerCase()))||await Modal.confirm('Zweite Suchrunde für die erkannten Wissenslücken freigeben?',{details:JSON.stringify({terms:follow,providers,open:analysis.open},null,2),signal})){
 gate(signal,p);progress('Recherche · gezielte zweite Quellenrunde');
 const more=await round(follow,providers,signal,p);attempts=attempts.concat(more.attempts);rows=merge(rows,more.rows);
 analysis=null;
@@ -7850,18 +7855,18 @@ lines.push('\n**Abrufprotokoll**',...r.attempts.map(a=>a.provider+' · '+a.query
 lines.push(...(r.notes||[]),r.scope,'Textzitat vorhanden ≠ semantische oder fachliche Bestätigung. Keine automatische Wissens- oder Regelübernahme.');
 return lines.join('\n');
 }
-return {command,collect,run,format,queryTerms,planProviders,endpoint,extract,merge,validateAnalysis,safePublicUrl,analyze};
+return {privateTerm,command,collect,run,format,queryTerms,planProviders,endpoint,extract,merge,validateAnalysis,safePublicUrl,analyze};
 })();
 /* 2.3.203: automatic evidence acquisition in ordinary chat, with session-scoped consent. */
 const AutoWeb308=(()=>{
-const grants=new Set(),disabled=new Set();
+const disabled=new Set();
 const clean=x=>String(x??'').normalize('NFKC').replace(/\s+/gu,' ').trim();
 function prohibited(t){return /(?:keine|ohne)\s+(?:externe\s+|öffentliche\s+|weitere\s+|online[- ]?)?(?:webrecherche|recherche|websuche|internetsuche|internet|web|(?:externen?|öffentlichen?)\s+(?:quellen|abfragen))|nicht\s+(?:(?:im\s+internet|online|im\s+web)\s+)?(?:recherchieren|nachschlagen|suchen)|ausschließlich\s+lokal|nur\s+(?:lokal|aus (?:deinem|dem) (?:gedächtnis|wissen))/iu.test(t);}
-function personal(t){return /\b(?:mein(?:e[nmrs]?)?|unser(?:e[nmrs]?)?|dein(?:e[nmrs]?)?)\s+(?:\w+\s+)?(?:konto|passwort|schlüssel|token|adresse|telefonnummer|kinder|frau|mann|ehemann|ehefrau|arzt|diagnose|befund|vertrag|gehalt|daten|datei|projekt|quellcode|gespräch|gedächtnis|werkzeug|song|video|rechnung|gesundheit|medikamente)\b/iu.test(t)||/(?:github_pat_|ghp_|https?:\/\/|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b(?:iban|kontonummer|telefonnummer|kundennummer|privatadresse|passwort|zugangstoken|private key|bearer)\b|\b\d{7,}\b)/iu.test(t)||!isNonSensitiveWorkText(t);}
+function personal(t){return WebResearch307.privateTerm(t)||/\b(?:mein(?:e[nmrs]?)?|unser(?:e[nmrs]?)?|dein(?:e[nmrs]?)?)\s+(?:\w+\s+)?(?:konto|passwort|schlüssel|token|adresse|telefonnummer|kinder|frau|mann|ehemann|ehefrau|arzt|diagnose|befund|vertrag|gehalt|daten|datei|projekt|quellcode|gespräch|gedächtnis|werkzeug|song|video|rechnung|gesundheit|medikamente)\b/iu.test(t)||/(?:github_pat_|ghp_|https?:\/\/|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b(?:iban|kontonummer|telefonnummer|kundennummer|privatadresse|passwort|zugangstoken|private key|bearer)\b|\b\d{7,}\b)/iu.test(t)||!isNonSensitiveWorkText(t);}
 function current(t){return /\b(?:aktuell(?:e[nmrs]?)?|derzeit|momentan|heute|gestern|morgen|neueste[nmrs]?|jüngste[nmrs]?|zurzeit|inzwischen|letzte[nmrs]?\s+(?:zeit|tage|wochen?|monate?|meldungen)|kürzlich|jüngst|recently|dies(?:e[nmrs]?|er)\s+(?:woche|monat|jahr)|stand heute|news|nachrichten|latest|current|today|breaking)\b/iu.test(t);}
 function factual(t){return /\?|^(?:(?:bitte|sag mir|fidorla)[ ,:]+)*(?:wer|was|wann|wo|wie|welch\w*|warum|wieviel|wie viel|erkläre|nenne|vergleiche|gib mir|informiere)\b/iu.test(t);}
 function command(t){const q=clean(t);if(/^(?:automatische (?:web)?recherche|autoweb)\s*(?::\s*)?(?:aus|deaktivieren)[.! ]*$/iu.test(q))return 'off';if(/^(?:automatische (?:web)?recherche|autoweb)\s*(?::\s*)?(?:an|aktivieren)[.! ]*$/iu.test(q))return 'on';return null;}
-function configure(mode,p=FidorlaProjects.id()){grants.delete(p);if(mode==='off'){disabled.add(p);return 'Automatische Webrecherche für dieses Projekt und diese Sitzung deaktiviert. Explizite Recherche bleibt separat möglich.';}disabled.delete(p);return 'Automatische Webrecherche aktiviert. Bei erstmals benötigter öffentlicher Suche frage ich nach der Sitzungsfreigabe.';}
+function configure(mode,p=FidorlaProjects.id()){if(mode==='off'){disabled.add(p);return 'Automatische Webrecherche für dieses Projekt und diese Sitzung deaktiviert. Explizite Recherche bleibt separat möglich.';}disabled.delete(p);return 'Automatische Webrecherche aktiviert. Öffentliche Suchbegriffe darf ich in diesem Projekt direkt abrufen.';}
 function explicitSearch(q){return /(?:\b(?:recherchier\p{L}*|nachschlag\p{L}*)\b|\b(?:such\p{L}*|prüf\p{L}*)\b[^.!?]{0,80}\b(?:im web|im internet|online|öffentliche quellen)\b)/iu.test(q)&&!prohibited(q);}
 function publicTopic(raw){
 const topic=clean(raw).replace(/^(?:der|die|das|des|den|dem|von)\s+/iu,'').trim();
@@ -7904,6 +7909,7 @@ return !publicConstraint&&(self&&preference||ideas&&(!current(q)||self)||/^(?:ha
 }
 function decide(t,plan={},p=FidorlaProjects.id()){
 const q=clean(t),requested=explicitSearch(q),candidate=clean(plan.researchTerm);
+if(typeof CognitiveEngine!=='undefined'&&CognitiveEngine.singleUse(q))return {needed:false,blocked:'Einmaliger Kontext bleibt lokal'};
 if(!requested&&typeof ActionFirst238!=='undefined'&&ActionFirst238.discussion(q))return {needed:false};
 const grounded=candidate.length>=3&&candidate.length<=180&&q.toLocaleLowerCase().includes(candidate.toLocaleLowerCase())&&!personal(candidate);
 const uncertain=plan.researchNeeded===true&&grounded;
@@ -7922,10 +7928,16 @@ if(query.length<3||personal(query))return {needed:true,blocked:'Kein sicherer, h
 return {needed:true,current:fresh,reason,query};
 }
 function guard(p,signal){signal?.throwIfAborted();Local65.allowed();if(p!==FidorlaProjects.id())throw Error('Projekt gewechselt.');}
-function eligibleRows(rows,current){
+function eligibleRows(rows,current,query=''){
+const keys=query.toLowerCase().match(/[\p{L}\d]{3,}/gu)?.filter(w=>!/^(?:the|und|oder|neue|entwicklungen|research|news|heute|aktuell|neueste|über|mit|für)$/u.test(w))||[];
+rows=rows.filter(x=>!keys.length||keys.some(w=>(x.title+' '+x.text).toLowerCase().includes(w)));
+
 if(!current)return rows.filter(x=>x.text);
 const now=Date.now(),cut=now-90*86400000;
-return rows.filter(x=>{if(!x.text)return false;if(x.kind==='news-excerpt')return true;if(x.kind!=='abstract'&&x.kind!=='repository-description')return false;if(!/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)?$/u.test(x.date||''))return false;const n=Date.parse(x.date);return Number.isFinite(n)&&n>=cut&&n<=now;});
+return rows.filter(x=>{if(!x.text)return false;if(x.kind==='news-excerpt'){
+ const when=Date.parse(String(x.indexedAt||'').replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/u,'$1-$2-$3T$4:$5:$6Z'));
+ return when>=cut&&when<=now;
+}if(x.kind!=='abstract'&&x.kind!=='repository-description')return false;if(!/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)?$/u.test(x.date||''))return false;const n=Date.parse(x.date);return Number.isFinite(n)&&n>=cut&&n<=now;});
 }
 function answer(r,d){
 const a=r.analysis,findings=(a?.findings||[]).filter(f=>!/\b(?:keine|keinen|keinerlei|nicht genügend|nicht ausreichend)\b.{0,100}\b(?:quellen|belege|berichte|informationen|nachweise)\b/iu.test(f.claim)&&!/\b(?:vorliegenden|bereitgestellten|abgerufenen)\s+(?:quellen|text|informationen)\b/iu.test(f.claim));
@@ -7948,29 +7960,23 @@ if(!d.needed)return null;
 if(d.blocked)return (d.current?'Der aktuelle Stand ist nicht verifiziert. ':'Die gemeldete Wissenslücke ist nicht extern geklärt. ')+d.blocked+'.'+(!d.current&&typeof plan.answer==='string'?'\n\nVorläufige Antwort ohne Webbestätigung: '+plan.answer:'');
 guard(p,signal);
 const providers=d.current?['news-context','news-index','crossref-current','github']:WebResearch307.planProviders(d.query);
-if(!grants.has(p)){
-const ok=await Modal.confirm('Darf ich in diesem Projekt bis zum Neuladen automatisch öffentliche Suchbegriffe recherchieren, sobald mir aktuelles Wissen oder eine Information fehlt? Nur aus der aktuellen öffentlichen Frage abgeleitete Begriffe; bei unzureichenden Treffern höchstens eine gezielte zweite Suchrunde mit öffentlichem Begriff und freigegebenen Quellenanbietern; keine privaten Chatdaten, keine Zugangsdaten, keine externen Schreibaktionen. Öffentliche Auszüge dürfen mit der Frage an das bereits verwendete Textmodell zur Auswertung. Mit „Automatische Webrecherche aus“ jederzeit widerrufbar.',{details:JSON.stringify({query:d.query,providers,reason:d.reason},null,2),signal});
-if(!ok&&!d.current&&!explicitSearch(clean(t))&&typeof plan.answer==='string'&&plan.answer.trim())return plan.answer+'\n\nOhne externe Recherche. Die offene Sachfrage bleibt ungeprüft.';
-if(!ok)return 'Ich habe Recherchebedarf erkannt, aber keine Freigabe erhalten. '+(d.current?'Aktueller Stand bleibt ungeklärt.':'Die Wissenslücke bleibt offen.');
-guard(p,signal);grants.add(p);
-}
 progress('Prüfe fehlende Informationen im Web …');
 let r;
 try{r=await WebResearch307.collect({query:d.query,providers},signal,p,true);guard(p,signal);}catch(e){guard(p,signal);return 'Ich konnte die erforderlichen Webinformationen nicht abrufen. Der Sachstand bleibt ungeklärt.';}
 async function evaluate(){
-const rows=eligibleRows(r.sources,d.current);r.analysis=null;
+const rows=eligibleRows(r.sources,d.current,d.query);r.analysis=null;
 if(rows.length&&Router.hasText()){
 progress('Vergleiche passende Quellen …');
-try{r.analysis=await WebResearch307.analyze(clean(t),rows,signal,p,true,d.current);guard(p,signal);}catch(e){guard(p,signal);}
+try{r.analysis=await WebResearch307.analyze(d.query,rows,signal,p,true,d.current);guard(p,signal);}catch(e){guard(p,signal);}
 }
 }
 await evaluate();
 if(d.current&&(!r.analysis?.findings.length||r.analysis.open.length||r.analysis.findings.every(f=>/\b(?:keine|nicht genügend|nicht ausreichend|vorliegenden|bereitgestellten)\b/iu.test(f.claim)))){
 const publicTopic=d.query;
 const candidate=clean(r.analysis?.followup?.[0]||'');
-const words=publicTopic.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)||[];
+const grounded=publicTopic.toLowerCase().includes(candidate.toLowerCase());
 const creative=/\b(?:kreativ\w*|musik\w*|kunst\w*|film\w*|bild\w*|design\w*)\b/iu.test(t);
-const narrower=candidate.length>=3&&candidate.length<=180&&!personal(candidate)&&words.some(w=>candidate.toLowerCase().includes(w))&&candidate.toLowerCase()!==d.query.toLowerCase()?candidate:clean(publicTopic+(creative?' kreative Werkzeuge':' neue Entwicklungen')).slice(0,180);
+const narrower=candidate.length>=3&&candidate.length<=180&&!personal(candidate)&&grounded&&candidate.toLowerCase()!==d.query.toLowerCase()?candidate:clean(publicTopic+(creative?' kreative Werkzeuge':' neue Entwicklungen')).slice(0,180);
 if(narrower&&!personal(narrower)&&narrower!==d.query){
 progress('Suche gezielt nach relevanteren Entwicklungen …');
 try{const more=await WebResearch307.collect({query:narrower,providers},signal,p,true);guard(p,signal);
@@ -7985,10 +7991,10 @@ async function studio(task,term,signal,p){
  guard(p,signal);
  const query=clean(term);
  if(disabled.has(p)||prohibited(task)||personal(task)||personal(query)||CognitiveEngine.singleUse(task)||!publicTopic(query))throw Error('Keine öffentliche Suchfrage freigegeben.');
- // Model-derived terms require their own preview even with an automatic chat grant.
- return WebResearch307.collect({query,providers:WebResearch307.planProviders(query).slice(0,2)},signal,p,false);
+ // Only the user's own public terms may leave without preview.
+ return WebResearch307.collect({query,providers:WebResearch307.planProviders(query).slice(0,2)},signal,p,clean(task).toLowerCase().includes(query.toLowerCase()));
 }
-return {studio,access:p=>disabled.has(p)?"deaktiviert":grants.has(p)?"für diese Sitzung freigegeben":"nur mit Freigabe",command,configure,decide,resolve,prohibited,personal,current,strongCurrent,conversational,discoveryTopic,applicationQuery,eligibleRows,answer};
+return {studio,access:p=>disabled.has(p)?"deaktiviert":"öffentliche Suchbegriffe freigegeben",command,configure,decide,resolve,prohibited,personal,current,strongCurrent,conversational,discoveryTopic,applicationQuery,eligibleRows,answer};
 })();
 /* 2.3.270: bounded education controller; existing research, model, memory and tool tests remain authoritative. */
 const Education270=(()=>{
@@ -13990,6 +13996,9 @@ const historyRead=historyRead266(task);const readOnly=historyRead||diagnosticFir
 const transfer=!historyRead&&workflowTransfer247(task);
 const integration=!readOnly&&(integration237(task)||/(?:schnittstelle|anbind\w*|aufrufbar\w*|invoke\/1|adapter)/i.test(t)&&/(?:entwickl\w*|integrier\w*|erweiter\w*|implementier\w*|ergänz\w*|nutzbar\s+mach\w*)/i.test(t));
 const repair=!readOnly&&/(?:qualitätsnachweis|qualitätsprüfung|prüfbericht|prüfplan|prüfstruktur|feldzuordnung|sollwerte)/i.test(t)&&/(?:korrigier\w*|reparier\w*|fehlgeschlag\w*|strukturabweich\w*|mehrdeutig\w*)/i.test(t);
+const continuation=!readOnly&&/\b(?:entwicklung|bauauftrag|patch\p{L}*|reparatur\p{L}*|strategie(?:wechsel)?)\b/iu.test(t)&&
+ /\b(?:setz[e]?\b[^.!?]*\bfort|fortsetzen|wiederaufnehmen|führe\b[^.!?]*\baus|wechsle)\b/iu.test(t);
+if(continuation)return {version:2,kind:'development',noNew:true,goals:['develop'],scope:'Nur den gebundenen Bauauftrag fortführen. Eine Bestandsabfrage belegt keinen Fortschritt.'};
 const development=!readOnly&&(revision||!noNew&&t.split(/[.,;!?\n]|\bund\b/iu).some(part=>SongRecall279.affirmative383(part,/\b(?:entwickle|entwickeln|entwickel|implementier(?:e|en)?|programmier(?:e|en)?|erstell(?:e|en)?|bau(?:e|en)?)\b/iu)&&/(?:werkzeug\w*|schnittstelle|funktion\w*|adapter|baustein)/i.test(part)));
 const production=!readOnly&&!development&&SongRecall279.affirmative383(t,/\b(?:erstelle|erstellen|erstellt|erstellst|erstell|produzier\p{L}*|generier\p{L}*)\b/iu)&&/(?:song|lied|bild|video|modell|dokument|spiel|audio)/i.test(t);
 // 2.3.219: Wortgrenzen verhindern u.a. die Fehlinterpretation von "könntest" als "Test".
@@ -14001,7 +14010,7 @@ const reuse=transfer||integration&&/(?:kernfunktion\w*|vorhanden\w*\s+funktion\w
 const standard=transfer||integration&&/(?:werkzeugstandard|vertragsstandard|gemeinsamen standard|methodenvertrag|standardkonform|standardisiert\w*\s+(?:methoden[- ]?adapter|adapter|schnittstelle|methode))/i.test(t);
 const practice=transfer||integration&&/(?:praktisch\w*|anschließend.*(?:verwenden|nutzen)|selbstständig.*(?:verwenden|nutzen)|tatsächlich nutzbar)/is.test(t);
 const compareWorks=historyRead&&historyCompareIntent271(task);const chatRequired=historyRead&&(/\bC[1-9]\d*\b/iu.test(task)||compareWorks||/\b(?:originalgespr\w*|originalbeitr\w*|chat(?:verlauf|beitr\w*|[- ]?eintr\w*)|nutzerbeitr\w*|tatsächliche\w*\s+(?:änderungswünsch\w*|nutzervorgab\w*))\b/iu.test(task)||/originalgespr\p{L}*/iu.test(task));
-const chatIds=chatRequired?[...new Set([...task.matchAll(/\b(?:chat[- ]?eintrag\s*:?\s*|chat[- ]?id\s*:?\s*|C)([1-9]\d{0,8})\b/giu)].map(m=>Number(m[1])))]:[];
+const chatIds=chatRequired&&!ActionFirst238.conflictRefs(task).length?[...new Set([...task.matchAll(/\b(?:chat[- ]?eintrag\s*:?\s*|chat[- ]?id\s*:?\s*|C)([1-9]\d{0,8})\b/giu)].map(m=>Number(m[1])))]:[];
 const allVersions=historyRead&&/\b(?:alle|sämtlich\w*|jede\w*|vollständig\w*)\s+(?:(?:\d+|acht|sieben|sechs|fünf|vier|drei|zwei|gespeichert\w*)\s+){0,3}(?:werkversion\w*|arbeitsversion\w*|version\w*)\b/iu.test(task);
 const goals=kind==='integration'?['source','adapt','verify',...(standard?['qualify']:[]),...(practice?['practice']:[])]:kind==='repair'?['read_report','repair']:kind==='development'?['develop']:kind==='production'?['produce']:kind==='validation'?['test']:['inspect',...(chatRequired?['chat_originals']:[]),...(allVersions?['version_coverage']:[]),...(compareWorks?['compare_works','compare_originals']:[])];
 const sourceInspection=kind==='inspection'&&!historyRead&&sourceInspection386(t);
@@ -14147,7 +14156,7 @@ const qualify=a&&has('host:tools','qualify').find(x=>x.result?.id===a.toolId&&x.
 const practice=a&&verify&&has('host:tools','use_adapter').find(x=>x.result?.adapterId===a.id&&x.result.verificationId===verify.result.id&&x.result.toolId===a.toolId&&x.result.version===a.version&&x.result.method===a.method&&x.result.sourceHash===a.sourceHash&&x.result.novelInput===true&&x.result.id&&Object.hasOwn(x.result,'result'));
 const readReport=has('host:quality','read').find(x=>x.result?.passed===false&&(!plan.target||x.result.id===plan.target));
 const repair=readReport&&has('host:quality','repair_check').find(x=>x.result?.repair?.reportId===readReport.result.id&&x.result.passed===true&&x.result.total>=2&&x.result.checks?.length===x.result.total&&x.result.checks.every(c=>c.ok===true));
-const develop=adapt||(!plan.noNew&&has('host:tools','build').find(x=>x.result?.id&&x.result.callable===true&&x.result.state==='Werkzeug gespeichert und zurückgelesen'));
+const develop=adapt||(!plan.noNew&&has('host:tools','build').find(x=>x.result?.id&&(!plan.target||x.result.id===plan.target)&&x.result.callable===true&&x.result.state==='Werkzeug gespeichert und zurückgelesen'));
 const produce=has('host:studios','produce').find(x=>x.result?.state==='Ergebnis gespeichert und zurückgelesen'&&x.result.assets?.length);
 const test=observations.find(x=>x.toolId==='host:quality'&&['check_tool','repair_check','verify_adapter'].includes(x.method)&&(!plan.target||x.result?.toolId===plan.target)&&x.result?.passed===true&&x.result.total>=2&&x.result.checks?.length===x.result.total&&x.result.checks.every(c=>c.ok===true));
 const coverage=plan.historyRead?historyCoverage269(plan,observations):null;const compare=plan.compareWorks?historyCompare271(plan,observations):null;const executed=observations.find(x=>!x.toolId.startsWith('host:')&&x.id&&x.sourceHash&&x.inputHash&&Object.hasOwn(x,'result')&&(!plan.word286||x.productiveInput286===true)&&(!plan.experience288||plan.word286||x.experienceInput288===true));const refs={experiment:executed||produce,execute:executed,source,adapt,verify,qualify,practice,read_report:readReport,repair,develop,produce,test,inspect:plan.historyRead?observations.find(x=>x.toolId==='host:memory'&&['search','read','read_text','read_version','typed','development','chat_search','chat_read'].includes(x.method)):plan.sourceInspection?observations.find(x=>x.readOnly&&(plan.repositorySource?
@@ -17009,6 +17018,7 @@ function workReportId294(q){return /^Arbeitsnachweis:\s*(open-work305:[a-z0-9_-]
 function useMethods385(q){
  if(noExecution(q)||testProhibited137(q))return false;
  return String(q).split(/[.!?;\n]/u).some(part=>
+  !/\b(?:bei bedarf|gegebenenfalls|optional|falls nötig|wenn nötig)\b/iu.test(part)&&
   /(?:vorhanden|registriert|lokal|verfügbar)\p{L}*[^.!?\n]{0,60}(?:werkzeug\p{L}*|methoden?|tools?)/iu.test(part)&&
   SongRecall279.affirmative383(part,/\b(?:nutze|benutze|verwende|kombiniere|verkette|rufe|führe|wende)\b/iu));
 }
@@ -18292,6 +18302,12 @@ const x=v?.requirements?.find(y=>y.id===r.id);const cited=(x?.evidence||[]).map(
 const invalid=cited.some(z=>!received.has(z));
 if(artifactScope188&&artifactIssue188&&/(?:synthetische\s+Eingabezeilen|dritten\s+möglichen\s+Antwortstatus|Referenzentscheidungen|beiden\s+historischen\s+JSON[- ]Antwortformaten)/iu.test(r.quote))return {...r,status:'open',evidence,note:'Synthetisches Ergebnis nicht bestätigt: '+artifactIssue188+' Historische RequestID ersetzt das fehlende Ergebnis nicht.'};
 const computed=computedStatus149(r,v?.answer,pol);const executionEvidence=verifiedExecutionEvidence149(r,evidence,obs,pol);const state=computed==='computed_verified'&&executionEvidence?'computed_verified':computed==='open'||!executionEvidence||x?.status==='supported'&&(!evidence.length||invalid)?'open':x?.status||'open';
+if(!review&&state==='supported'&&ActionFirst238.conflictRefs(originalRequest).length&&
+ /\b(?:alternativ\p{L}*|lösungsweg\p{L}*|strategie\p{L}*|reparier\p{L}*|reparatur\p{L}*|patch\p{L}*|entwurf)\b/iu.test(r.quote)&&
+ !obs.some(o=>evidence.includes(o.evidenceId)&&o.status==='returned'&&o.dataIncluded&&
+   (localReceipt293(o,obs)||o.testReadbackVerified===true||o.sourceApproved===true&&o.data?.functionSource))){
+ return {...r,status:'open',evidence,note:'Kein konkreter Reparaturnachweis. Suchtreffer und Bestandslisten allein belegen keinen Lösungsweg.'};
+}
 if(audit229&&/Werkzeug|Entwicklungsstand|Prüfungen|Prüfnachweise|Qualitätsnachweise|gespeicherte[n]? Nachweise/iu.test(r.quote)&&audit229.missing.length)return {...r,status:state==='supported'?'open':state,evidence,note:'Bestandsprüfung nicht vollständig nachgewiesen. '+audit229.missing.join(' ')};
 if(comparisonPending194&&comparisonRequirement194(r.quote))return {...r,status:'open',evidence,note:'Der angeforderte kontrollierte A/A/B-Methodenvergleich ist nicht als tatsächliche Messung nachgewiesen. Lese-Rückgaben, Fallplanung und gewöhnliche Werkzeugtests ersetzen weder Vergleich noch Transfernachweis.'};
 const historicVersions193=!review&&pol.noExec?historicalWorkVersions193(r.quote):[];
