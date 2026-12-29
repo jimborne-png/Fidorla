@@ -3188,13 +3188,18 @@ function diagnosisIntent382(q){
   ActionFirst238.requested(t,/\b(?:selbstdiagnose|diagnose|diagnostiziere|warum scheitert|woran scheitert|(?:prüfe|untersuche|analysiere)\b[^.!?]*\blesend\p{L}*)\b/iu,
    /\b(?:bauauftrag\p{L}*|patchanker\p{L}*|patchkonflikt\p{L}*)\b/iu);
 }
-async function diagnosis382(project,refs=[],turn=null){
+async function diagnosis382(project,refs=[],turn=null,input=''){
  const header='Bauauftragsdiagnose · HTML-Version: 2.3.393 · lokal und lesend\n';
  try{
   const job=await Evidence75.read();
   assertProjectActive265(null,project);
   if(!job||job.toolId||!job.patch)return header+'Kein offener Patch im aktuellen Projekt. Keine Konfliktursache belegt.';
   if(job.project!==project||!job.target)throw Error();
+  const ids=input.match(/\b(?:[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}|[\da-f]{24})\b/giu)||[];
+  if(ids.length){
+   const register=(await Evidence75.resumeCommand(job)).split(': ').at(-1);
+   if(ids.some(id=>![job.id,job.target.id,job.draftId,register].includes(id.toLowerCase())))return header+'Kein eindeutiger Bezug zum aktuellen Bauauftrag.';
+  }
   const active=await Storage.get('tools',job.target.id);
   if(!active||active.active!==job.target.version||await sha256Text(source(active))!==job.target.sourceHash)throw Error();
   const base=job.draftId?(await Storage.get('memory','quality227:draft:'+project+':'+job.draftId))?.value?.code:source(active);
@@ -7500,16 +7505,19 @@ function discussion(q){
 }
 // Distinguish the subject of a comment from a new instruction.
 function orientation(q){
+ const raw=instruction(q);
+ if(/\b(?:speichere?|merke?|notiere|behalte|sichere)\b/iu.test(raw))return false;
  const t=instruction(q).replace(/\b(?:künftig|zukünftig|beim nächsten Mal|in Zukunft)\b[^.!?\n]*/giu,'');
  return /\b(?:feedback|rückmeldung|pone|lernorientierung|denkimpuls)\b/iu.test(t)&&
-  !/\b(?:speichere?|merke?|notiere|behalte|schreib|sichere|ermittle|lies|suche|zeige|überprüfe|prüfe|teste|starte|entwickle|baue|nutze|rufe|setze|recherchiere|untersuche|analysiere|repariere|ändere|führe|fortsetzen|wiederaufnehmen)\b/iu.test(t.replace(/\b(?:nicht|ohne|keine?)\s+(?:speichern|merken|prüfen|fortsetzen|wiederaufnehmen)\b/giu,''))&&
+  !/\b(?:schreib|ermittle|lies|suche|zeige|überprüfe|prüfe|teste|starte|entwickle|baue|nutze|rufe|setze|recherchiere|untersuche|analysiere|repariere|ändere|führe|fortsetzen|wiederaufnehmen)\b/iu.test(t.replace(/\b(?:nicht|ohne|keine?)\s+(?:speichern|merken|prüfen|fortsetzen|wiederaufnehmen)\b/giu,''))&&
   !/\b(?:chatbeitrag|gesprächsbeitrag|requestid|aufrufnachweis)\b/iu.test(t);
 }
 function conflictRefs(q){
  const t=instruction(q);
  if(!/\b(?:patch\p{L}*|reparatur\p{L}*|konflikt\p{L}*|bauauftrag\p{L}*|lösungsweg\p{L}*|ersatzanker|blockanker)\b/iu.test(t)||
-    /\b(?:chat(?:position|beitrag|nachricht)?|gesprächsbeitrag|beitrag|position|originalwortlaut)\s*[:#]?\s*C\d+/iu.test(t))return [];
- return [...new Set(t.match(/\bC[1-9]\d*\b/giu)?.map(x=>x.toUpperCase()))];
+    !/\bC[1-9]\d*\b/iu.test(t))return [];
+ const rest=t.replace(/\b(?:chat(?:position|beitrag|nachricht)?|gesprächsbeitrag|beitrag|position|originalwortlaut)\s*[:#]?\s*C\d+(?:\s*(?:bis|und|,|[-–])\s*C?\d+)*/giu,'');
+ return [...new Set(rest.match(/\bC[1-9]\d*\b/giu)?.map(x=>x.toUpperCase()))];
 }
 return {mode,isReadOnly,noNew,discussion,requested,orientation,conflictRefs,instruction};
 
@@ -7630,7 +7638,7 @@ const safe=x=>typeof x==='string'&&x.length>=2&&x.length<=400&&isNonSensitiveWor
 const term=x=>typeof x==='string'?x.replace(/\s+/gu,' ').trim():'';
 const uniq=a=>[...new Set(a)];
 function privateTerm(t){
- return /\b(?:private?\p{L}*|vertraulich\p{L}*|passwort|kennwort|zugangsdaten|api[-_ ]?key|token|secret|bearer|session[-_ ]?id|chatverlauf|gesprächsverlauf|chatbeitrag|C\d+|mein(?:e[nrms]?)?|unser(?:e[nrms]?)?|ich heiße|ich wohne|geboren|telefon|handynummer|anschrift|straße|strasse|postleitzahl|iban)\b|[\p{L}]+(?:straße|strasse|gasse|weg)\s+\d|[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}|[a-z\d_-]{28,}|(?:\+?\d[ ()\-./]*){8,}|[\w.+-]+@/iu.test(t);
+ return /\b(?:private?\p{L}*|vertraulich\p{L}*|passwort|kennwort|zugangsdaten|api[-_ ]?key|token|secret|bearer|session[-_ ]?id|chatverlauf|gesprächsverlauf|chatbeitrag|C\d+|mein(?:e[nrms]?)?|unser(?:e[nrms]?)?|ich heiße|ich wohne|geboren|telefon|wohnort|wohnadresse|geburtsdatum|adresse|kundennummer|personenbezogen\p{L}*|my|our|password|address|phone|phone number|contact details|I live|my name|handynummer|anschrift|straße|strasse|postleitzahl|iban)\b|[\p{L}]+(?:straße|strasse|gasse|weg)\s+\d|[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}|[a-z\d_-]{28,}|(?:\+?\d[ ()\-./]*){8,}|[\w.+-]+@|(?:^|\s)@[a-z\d_]{2,}|(?:^|\s)(?:\d{1,3}\.){3}\d{1,3}\b/iu.test(t);
 }
 // Resolve explicit references through existing public APIs only. Never fetch the pasted URL.
 function linkTarget(text){
@@ -7853,10 +7861,16 @@ if(privateTerm(q)||typeof AutoWeb308!=='undefined'&&(AutoWeb308.prohibited(q)||A
  typeof CognitiveEngine!=='undefined'&&CognitiveEngine.singleUse(q))throw Error('Keine eindeutig öffentliche Suchfrage. Nichts abgerufen.');
 const first=await collect({query:q},signal,p,true);gate(signal,p);
 let rows=first.sources,attempts=first.attempts,analysis=null,notes=[];
+const fresh=typeof AutoWeb308!=='undefined'&&AutoWeb308.current(q);
+async function assess(){
+ const selected=typeof AutoWeb308==='undefined'?rows:AutoWeb308.eligibleRows(rows,fresh,q);
+ if(!selected.length){notes.push('Keine thematisch und zeitlich geeigneten Textbelege.');return null;}
+ return analyze(q,selected,signal,p,false,fresh);
+}
 if(first.state==='declined')return {...first,id,analysis:null,notes:['Nutzerfreigabe abgelehnt.']};
 if(rows.length&&Router.hasText()){
 progress('Recherche · Quellen vergleichen und Lücken bestimmen');
-try{analysis=await analyze(q,rows,signal,p);}catch(e){gate(signal,p);notes.push('Erste KI-Auswertung nicht bestätigt; Rohquellen bleiben verfügbar.');}
+try{analysis=await assess();}catch(e){gate(signal,p);notes.push('Erste KI-Auswertung nicht bestätigt; Rohquellen bleiben verfügbar.');}
 const follow=analysis?.followup?.filter(x=>!privateTerm(x)&&!attempts.some(a=>a.query.toLowerCase()===x.toLowerCase()))||[];
 if(follow.length){
 const providers=planProviders(q);
@@ -7864,7 +7878,7 @@ if(follow.every(x=>q.toLowerCase().includes(x.toLowerCase()))||await Modal.confi
 gate(signal,p);progress('Recherche · gezielte zweite Quellenrunde');
 const more=await round(follow,providers,signal,p);attempts=attempts.concat(more.attempts);rows=merge(rows,more.rows);
 analysis=null;
-try{analysis=await analyze(q,rows,signal,p);}catch(e){gate(signal,p);notes.push('Abschließende KI-Auswertung nicht bestätigt; Rohquellen bleiben verfügbar.');}
+try{analysis=await assess();}catch(e){gate(signal,p);notes.push('Abschließende KI-Auswertung nicht bestätigt; Rohquellen bleiben verfügbar.');}
 }else notes.push('Zweite Suchrunde nicht freigegeben.');
 }
 }else if(rows.length)notes.push('Kein Textmodell verfügbar; tatsächliche Quellen werden ohne KI-Auswertung ausgegeben.');
@@ -7882,7 +7896,7 @@ return lines.join('\n');
 }
 return {privateTerm,command,collect,run,format,queryTerms,planProviders,endpoint,extract,merge,validateAnalysis,safePublicUrl,analyze};
 })();
-/* 2.3.203: automatic evidence acquisition in ordinary chat, with session-scoped consent. */
+/* Public lookup in ordinary chat. Project-level opt-out lasts for this session. */
 const AutoWeb308=(()=>{
 const disabled=new Set();
 const clean=x=>String(x??'').normalize('NFKC').replace(/\s+/gu,' ').trim();
@@ -7946,10 +7960,11 @@ const reason=fresh?'Aktualitätsbedarf':requested?'Ausdrücklich gewünschte Rec
 if(disabled.has(p)||prohibited(q)||Local65.offline())return {needed:true,blocked:'Recherche deaktiviert, ausdrücklich untersagt oder Offline-Modus',reason,current:fresh};
 if(q.length>400||personal(q)||/^(?:schreib\w*|dichte|übersetze|formatiere|komponiere|erstelle|korrigiere|überarbeite)\b/iu.test(q))return {needed:true,blocked:'Private, umfangreiche oder nicht öffentliche Aufgabe; keine automatische Übertragung',reason,current:fresh};
 const stop=new Set('wer was wann wo wie welche welcher welches warum wieso ist sind war waren wird wurde werden hat haben der die das den dem des ein eine einen einer und oder von im in am an auf für zu mit aktuell aktuelle aktuellen derzeit momentan heute gestern morgen neueste neuesten zurzeit bitte sag mir über gibt es gibt stand jetzt'.split(' '));
-const terms=q.replace(/[^\p{L}\p{N} ._-]/gu,' ').split(/\s+/).filter(w=>w&&!stop.has(w.toLocaleLowerCase())).join(' ').slice(0,180);
+// Do not append a second statement or a signature to a public question.
+const terms=clean(String(t).split(/[!?;\n]/u,1)[0]).replace(/[^\p{L}\p{N} ._-]/gu,' ').split(/\s+/).filter(w=>w&&!stop.has(w.toLocaleLowerCase())).join(' ').slice(0,180);
 const topic=discoveryTopic(q);
 const query=applicationQuery(topic||(semanticFresh?publicTopic(candidate):''),q)||(grounded?candidate:terms);
-if(query.length<3||personal(query))return {needed:true,blocked:'Kein sicherer, hinreichend konkreter öffentlicher Suchbegriff',reason,current:fresh};
+if(query.length<3||personal(query)||!grounded&&!topic&&query.split(/\s+/u).length>8)return {needed:true,blocked:'Kein sicherer, hinreichend konkreter öffentlicher Suchbegriff',reason,current:fresh};
 return {needed:true,current:fresh,reason,query};
 }
 function guard(p,signal){signal?.throwIfAborted();Local65.allowed();if(p!==FidorlaProjects.id())throw Error('Projekt gewechselt.');}
@@ -9874,14 +9889,14 @@ function basis(q){
 async function buildIntent(input,p,last){
  const q=ActionFirst238.instruction(input).trim().replace(/^(?:hallo )?fidorla[,! ]+/iu,'');
  if(command(input)||CognitiveEngine.singleUse(input)||SongRecall279.localOnly385(input)||ActionFirst238.isReadOnly(input)||ActionFirst238.discussion(input)||
-    /\b(?:abbrechen|pausieren|nicht|niemals|keinesfalls|falls|würdest|würde|warum|wie kann|nur anzeigen|nur lesen|ohne ausführung)\b/iu.test(q))return null;
+    /\b(?:abbrechen|pausieren|nicht|niemals|keinesfalls|falls|würdest|würde|warum|wie kann|nur anzeigen|nur lesen|ohne ausführung|angenommen|beispiel|hypothetisch)\b/iu.test(q))return null;
  const short=/^(?:bitte\s+)?(?:dann\s+)?(?:mach(?:e)?(?: das| es)?(?: weiter)?|weiter|setz[e]? (?:es |das )?fort|fortsetzen)(?: bitte)?[.! ]*$/iu.test(q);
- const prior=last?.project===p&&last.role==='assistant'&&last.kind!=='once'&&!last.withdrawn&&!last.cognition?.cancelled&&last.cognition?.scope!=='once'&&last.cognition?.buildRef393;
+ const prior=last?.project===p&&last.role==='assistant'&&last.kind!=='once'&&!last.withdrawn&&!last.cognition?.declined&&!last.cognition?.cancelled&&last.cognition?.scope!=='once'&&last.cognition?.buildRef393;
  if(short&&!prior)return null;
  const refs=buildReferences(q);
  const ids=q.match(/\b(?:[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}|[\da-f]{24})\b/giu)?.map(x=>x.toLowerCase())||[];
  if(!short&&(!/\b(?:bauauftrag\p{L}*|werkzeugbau|entwicklung\p{L}*|weiterentwicklung\p{L}*|patch\p{L}*|werkzeug\p{L}*|reparatur\p{L}*|auftrags?(?:-?id|register)?)\b/iu.test(q)||
-   !/(?:^|[.!?\n]\s*)(?:(?:bitte|dann|jetzt|kannst du)\s+)*(?:setz[e]?\b[^.!?]*\bfort\b|nimm\b[^.!?]*\bwieder auf\b|mach[e]?\b[^.!?]*\bweiter\b|(?:den |meinen )?[^.!?]*\b(?:fortsetzen|wiederaufnehmen|weiterführen)\b)/iu.test(q)||
+   !/(?:^|[.!?\n]\s*)(?:(?:bitte|dann|jetzt|kannst du)\s+)*(?:setz[e]?\b[^.!?]*\bfort\b|nimm\b[^.!?]*\bwieder auf\b|mach[e]?\b[^.!?]*\bweiter\b|(?:(?:den|meinen|die|meine|auftrag|bauauftrag|werkzeugbau|entwicklung)\b[^.!?]*\b)?(?:fortsetzen|wiederaufnehmen|weiterführen)\b)/iu.test(q)||
    !ids.length&&!/\b(?:unterbrochen\p{L}*|pausiert\p{L}*|gesichert\p{L}*|offen\p{L}*|bauauftrag\p{L}*|werkzeugbau|patch\p{L}*)\b/iu.test(q)))return null;
  if(!short&&/^(?:bitte )?(?:bauauftrag|werkzeugbau|auftrag) (?:fortsetzen|weiterführen)[.! ]*$/iu.test(q))return null;
  const error='Kein eindeutig passender offener Bauauftrag im aktuellen Projekt. Bitte in der Auftragsinventur den gewünschten Stand auswählen.';
@@ -13050,7 +13065,8 @@ async function prepareStudioData(task,plan,options,project,signal,execution){
  if(plan.researchTerm){
   check();
   const result=await AutoWeb308.studio(task,plan.researchTerm,signal,project);check();
-  const sources=result.sources.filter(x=>x.text).slice(0,2).map(x=>({url:x.url,excerpt:x.text.slice(0,640)}));
+  const sources=AutoWeb308.eligibleRows(result.sources,AutoWeb308.current(task),result.query)
+   .slice(0,2).map(x=>({url:x.url,date:x.date,kind:x.kind,excerpt:x.text.slice(0,640)}));
   if(!sources.length)throw Error('Die angefragte Fachinformation wurde nicht bestätigt. Dein Auftrag bleibt offen.');
   data.push({sources});notes.push(...sources.map(x=>'Fachquelle · '+x.url));
  }
@@ -14041,7 +14057,7 @@ const integration=!readOnly&&(integration237(task)||/(?:schnittstelle|anbind\w*|
 const repair=!readOnly&&/(?:qualitätsnachweis|qualitätsprüfung|prüfbericht|prüfplan|prüfstruktur|feldzuordnung|sollwerte)/i.test(t)&&/(?:korrigier\w*|reparier\w*|fehlgeschlag\w*|strukturabweich\w*|mehrdeutig\w*)/i.test(t);
 const continuation=!readOnly&&/\b(?:entwicklung|bauauftrag|patch\p{L}*|reparatur\p{L}*|strategie(?:wechsel)?)\b/iu.test(t)&&
  /\b(?:setz[e]?\b[^.!?]*\bfort|fortsetzen|wiederaufnehmen|führe\b[^.!?]*\baus|wechsle)\b/iu.test(t);
-if(continuation)return {version:2,kind:'development',noNew:true,goals:['develop'],scope:'Nur den gebundenen Bauauftrag fortführen. Eine Bestandsabfrage belegt keinen Fortschritt.'};
+if(continuation)return {version:2,kind:'development',continuation:true,noNew:true,goals:['develop'],scope:'Nur den gebundenen Bauauftrag fortführen. Eine Bestandsabfrage belegt keinen Fortschritt.'};
 const development=!readOnly&&(revision||!noNew&&t.split(/[.,;!?\n]|\bund\b/iu).some(part=>SongRecall279.affirmative383(part,/\b(?:entwickle|entwickeln|entwickel|implementier(?:e|en)?|programmier(?:e|en)?|erstell(?:e|en)?|bau(?:e|en)?)\b/iu)&&/(?:werkzeug\w*|schnittstelle|funktion\w*|adapter|baustein)/i.test(part)));
 const production=!readOnly&&!development&&SongRecall279.affirmative383(t,/\b(?:erstelle|erstellen|erstellt|erstellst|erstell|produzier\p{L}*|generier\p{L}*)\b/iu)&&/(?:song|lied|bild|video|modell|dokument|spiel|audio)/i.test(t);
 // 2.3.219: Wortgrenzen verhindern u.a. die Fehlinterpretation von "könntest" als "Test".
@@ -14199,7 +14215,7 @@ const qualify=a&&has('host:tools','qualify').find(x=>x.result?.id===a.toolId&&x.
 const practice=a&&verify&&has('host:tools','use_adapter').find(x=>x.result?.adapterId===a.id&&x.result.verificationId===verify.result.id&&x.result.toolId===a.toolId&&x.result.version===a.version&&x.result.method===a.method&&x.result.sourceHash===a.sourceHash&&x.result.novelInput===true&&x.result.id&&Object.hasOwn(x.result,'result'));
 const readReport=has('host:quality','read').find(x=>x.result?.passed===false&&(!plan.target||x.result.id===plan.target));
 const repair=readReport&&has('host:quality','repair_check').find(x=>x.result?.repair?.reportId===readReport.result.id&&x.result.passed===true&&x.result.total>=2&&x.result.checks?.length===x.result.total&&x.result.checks.every(c=>c.ok===true));
-const develop=adapt||(!plan.noNew&&has('host:tools','build').find(x=>x.result?.id&&(!plan.target||x.result.id===plan.target)&&x.result.callable===true&&x.result.state==='Werkzeug gespeichert und zurückgelesen'));
+const develop=!plan.continuation&&adapt||(!plan.noNew&&has('host:tools','build').find(x=>x.result?.id&&(!plan.target||x.result.id===plan.target)&&x.result.callable===true&&x.result.state==='Werkzeug gespeichert und zurückgelesen'));
 const produce=has('host:studios','produce').find(x=>x.result?.state==='Ergebnis gespeichert und zurückgelesen'&&x.result.assets?.length);
 const test=observations.find(x=>x.toolId==='host:quality'&&['check_tool','repair_check','verify_adapter'].includes(x.method)&&(!plan.target||x.result?.toolId===plan.target)&&x.result?.passed===true&&x.result.total>=2&&x.result.checks?.length===x.result.total&&x.result.checks.every(c=>c.ok===true));
 const coverage=plan.historyRead?historyCoverage269(plan,observations):null;const compare=plan.compareWorks?historyCompare271(plan,observations):null;const executed=observations.find(x=>!x.toolId.startsWith('host:')&&x.id&&x.sourceHash&&x.inputHash&&Object.hasOwn(x,'result')&&(!plan.word286||x.productiveInput286===true)&&(!plan.experience288||plan.word286||x.experienceInput288===true));const refs={experiment:executed||produce,execute:executed,source,adapt,verify,qualify,practice,read_report:readReport,repair,develop,produce,test,inspect:plan.historyRead?observations.find(x=>x.toolId==='host:memory'&&['search','read','read_text','read_version','typed','development','chat_search','chat_read'].includes(x.method)):plan.sourceInspection?observations.find(x=>x.readOnly&&(plan.repositorySource?
@@ -14210,6 +14226,7 @@ const coverage=plan.historyRead?historyCoverage269(plan,observations):null;const
 return plan.goals.map(k=>({key:k,label:(k==='inspect'&&plan.sourceInspection?plan.repositorySource?.ambiguous?'Bitte die GitHub-Datei, den Stand oder den Abschnitt einzeln angeben.':plan.repositorySource?'Verifizierten GitHub-Quelltext aus '+plan.repositorySource.path+' lesen und belegen.':'Angeforderten Quelltext lesen und belegen. Metadaten allein genügen nicht.':goalLabels230[k])+(k==='version_coverage'?' ('+coverage.read+'/'+(coverage.total??'?')+' eindeutige Versionen'+(coverage.ambiguous?', Werkzuordnung mehrdeutig':'')+')':k==='compare_works'?' ('+compare.readWorkIds.length+'/'+compare.min+' Werke)':k==='compare_originals'?' ('+compare.paired.length+'/'+compare.min+' Werke mit zugeordneten Nutzerbeiträgen)':k==='chat_originals'?' ('+coverage.chatCount+' Originalbeiträge'+(coverage.missingChatIds.length?', fehlende Chat-IDs: '+coverage.missingChatIds.join(', '):'')+')':''),done:!!refs[k],requestId:refs[k]?.id||null}));
 }
 function gate230(plan,results,p){
+if(plan.continuation)return 'Bauauftrag zuerst über den gespeicherten Arbeitsstand zuordnen. Keine freie Neuentwicklung.';
 if(plan.localRead){
  const bound=plan.localRead;
  if(!(bound.toolId==='host:tools'&&bound.method==='inspect_draft'||bound.toolId==='host:quality'&&bound.method==='read'))return 'Unzulässige Diagnosemethode';
@@ -20885,7 +20902,7 @@ const conflicts393=ActionFirst238.conflictRefs(t);
 if(!confirmed&&!attachment&&!mediaFile&&!feedback393&&(Forge.diagnosisIntent382(t)||
  conflicts393.length&&/^(?:bitte )?(?:zeige?|erkläre|welch\p{L}*|was|wo|gibt es)\b/iu.test(t.trim())&&!/\b(?:verlauf|gedächtnis|chat|historisch\p{L}*)\b/iu.test(t))){
  $('prompt').value='';emit('user',Vault.redact(t),false);
- const report=await Forge.diagnosis382(capture274.project,conflicts393,capture274.cognition);
+ const report=await Forge.diagnosis382(capture274.project,conflicts393,capture274.cognition,t);
  if(capture274.project===FidorlaProjects.id())emit('assistant',report,false);
  return;
 }
@@ -20897,11 +20914,11 @@ if(!confirmed&&!attachment&&!mediaFile&&!$('research').checked&&(feedback393||Ac
  $('stopGen').hidden=false;$('stopGen').onclick=()=>ctl.abort();
  try{
   capture274.cognition.route='Gespräch';
+  capture274.feedback393=feedback393;
   emit('user',Vault.redact(t),false);
   if(SongRecall279.localOnly385(t)||!isNonSensitiveWorkText(t)||Local65.offline()||!Router.hasText()){
    emit('assistant','Für die Gesprächsantwort steht gerade kein freigegebenes Textmodell bereit. Nichts übertragen.',false);return;
   }
-  capture274.feedback393=feedback393;
   const answer=feedback393?Evidence75.withoutStorageClaim(await Router.ask('Antworte als Fidorla auf die Rückmeldung oder Reflexion. Keine Handlung, Untersuchung oder Speicherung behaupten. Trenne eigene Einschätzung und Beobachtung.',JSON.stringify({currentUserMessage:t}),750,{signal:ctl.signal,json:false,maxPosts:1,auditBounded:true,conversationOnly:true,qualityAux:true})):await Dialogue71.reply(memory,t,p,ctl.signal);
   if(ownsReply(capture274))emit('assistant',Vault.redact(answer),false);
  }catch(e){if(ownsReply(capture274))emit('assistant',Vault.redact(e.message),false);}

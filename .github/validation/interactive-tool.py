@@ -2480,7 +2480,7 @@ def thread393(path):
             found=h.ev("""q=>R.Recall268.select({turns:['Winterlied','Schnee','Patchkonflikt C1. Reparaturweg offen.'].map((t,i)=>({role:i===1?'assistant':'user',project:'legacy',t}))},'legacy',q).records.map(x=>x.id)""",q)
             assert found==ids,(q,found)
         q='Setze die unterbrochene Entwicklung meines Farbklangs V2 auf Grundlage der gesicherten Änderungen selbständig fort.'
-        assert h.ev("""q=>{const c=R.Chain222,p=c.plan230(q);return p.kind==='development'&&p.noNew&&c.progress230(p,[{toolId:'host:tools',method:'list',id:'ok',result:[]}]).every(x=>!x.done)}""",q)
+        assert h.ev("""q=>{const c=R.Chain222,p=c.plan230(q);return p.kind==='development'&&p.noNew&&!!c.gate230(p,[],{toolId:'host:tools',method:'build'})&&c.progress230(p,[{toolId:'host:tools',method:'list',id:'ok',result:[]}]).every(x=>!x.done)}""",q)
         result=h.ev("""()=>{
           const q='Erarbeite einen alternativen Reparaturweg für Patchkonflikt C7.';
           const r={id:'R1',quote:q},o={toolId:'host:memory',method:'chat_search',status:'returned',origin:'model-call',requestId:'receipt',evidenceId:'receipt',dataIncluded:true,data:{records:[]}};
@@ -2512,12 +2512,17 @@ def thread393(path):
         h.submit('Auftrag pausieren: '+reg)
         row,calls=h.submit('Setze den Bauauftrag '+reg+' fort.',approve=[False])
         assert not calls and job()==saved
+        row,calls=h.submit('Zeige mir den Reparaturweg für C1 aus Bauauftrag 11111111-1111-4111-8111-111111111111.')
+        assert not calls and 'Kein eindeutiger Bezug' in row['t'] and not row['cognition'].get('buildRef393')
         row,calls=h.submit('Zeige mir den konkreten Reparaturweg für C1.')
         assert not calls and 'Isolierter Ersatz' in row['t'] and row['cognition']['buildRef393']['id']==saved['id'],row
         assert h.ev("""async row=>{
          const fn=R.FidorlaTaskMemory304.buildIntent;
          for(const last of [{...row,withdrawn:true},{...row,project:'other'},{...row,cognition:{...row.cognition,scope:'once'}},{...row,cognition:{}}])
           if(await fn('Weiter','legacy',last))return false;
+         const changed=structuredClone(row);changed.cognition.buildRef393.patch='stale';
+         if(!(await fn('Weiter','legacy',changed)).error)return false;
+         if(await fn('Wie lässt sich der pausierte Bauauftrag fortsetzen?','legacy',row))return false;
          return (await fn('Setze fort','legacy',row)).job.id===row.cognition.buildRef393.id;
         }""",row)
         row,calls=h.submit('Dann mach.',approve=[False])
