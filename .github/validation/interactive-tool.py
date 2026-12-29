@@ -628,9 +628,11 @@ def source391(path):
           const c=R.Chain222,q='Untersuche den Quellcode von index.html auf GitHub', sha='b'.repeat(40);
           const data={repository:'jimborne-png/Fidorla',branch:'main',commit:sha,tree:sha,blob:sha,sha256:'c'.repeat(64),path:'index.html',verified:true,code:'var a=3;',characters:100,offset:10};
           const ok=(text,extra={})=>c.progress230(c.plan230(text),[{id:'test',toolId:'host:github',method:'read',readOnly:true,result:{...data,...extra}}])[0].done;
-          return [ok(q),ok(q+' Commit '+sha),ok(q+' Commit '+'a'.repeat(40)),ok(q,{verified:false}),ok(q,{code:''}),ok(q,{path:'sw.js'}),ok(q,{offset:99}),ok('Untersuche den lokalen Quellcode der Hauptanwendung.'),ok(q,{repository:'other/app'}),ok(q+' Offset 6'),ok(q+' und sw.js'),ok(q.replace('index.html','manifest.json'))];
+          return [ok(q),ok(q+' Commit '+sha),ok(q+' Commit '+'a'.repeat(40)),ok(q,{verified:false}),ok(q,{code:''}),ok(q,{path:'sw.js'}),ok(q,{offset:99}),ok('Untersuche den lokalen Quellcode der Hauptanwendung.'),ok(q,{repository:'other/app'}),ok(q+' Offset 6'),ok(q+' und sw.js'),ok(q.replace('index.html','manifest.json')),
+            ok(q.replace('index.html','„sw.js“')),ok(q+' Commit „'+'a'.repeat(40)+'“'),
+            c.progress230(c.plan230(q+' und sw.js'),[])[0].label.includes('undefined')];
         }""")
-        assert checks==[True,True]+10*[False],checks
+        assert checks==[True,True]+13*[False],checks
         print('391: named functions, real local reads, scoped consent, offline-only, stale ID and GitHub receipt constraints OK',flush=True)
     finally:
         h.browser.close()
