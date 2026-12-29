@@ -2259,9 +2259,193 @@ def recall_transfer(path):
     finally:
         h.browser.close()
 
+def orchestra392(path):
+    """Real sandbox, project storage and UI. Provider replies below are scripted."""
+    import secrets
+    app=src.replace('return {editTarget,creativeSelectTool','window.orch={AdaptiveMethod311,Context211,Host220,Standard223,StudioExecutionGate313,WebResearch307,AutoWeb308,Router};return {editTarget,creativeSelectTool')
+    app=app.replace("function arithmeticCheck(c,input,result){","window.check392=arithmeticCheck;function arithmeticCheck(c,input,result){")
+    h.boot(path,app)
+    try:
+        # Different field and method names from the original user example.
+        arithmetic=dict(description='Arithmetische Terme, 4 Dezimalstellen',
+            input=dict(properties=dict(term=dict(type='string'))),
+            output=dict(properties=dict(value=dict(type='number'))),
+            tests=[dict(input=dict(term='8+3'),expected=dict(value=11)),dict(input=dict(term='2/3'),expected=dict(value=.6667))])
+        assert h.ev("""c=>[['31/7',4.4286],['1,5+2',1],['36-36',0],['2x3',2],['-3+5',0]].map(([term,value])=>{
+            try{check392(c,{term},{value});return true}catch{return false}
+        })""",arithmetic)==[True,False,True,False,False]
+        # The name has no semantic overlap with the requested operation.
+        h.submit(holdout,fixture,review,approve=[True])
+        first,=h.ev("()=>T.Storage.all('tools')")
+        second=dict(first,id=h.ev('crypto.randomUUID()'),name='Kiesel')
+        spec=dict(version='1',methods=dict(square=dict(contract['methods']['double'],description='Quadrat bilden',
+            tests=[dict(input=dict(n=2),expected=4),dict(input=dict(n=6),expected=36)])))
+        page=fixture.replace(json.dumps(contract),json.dumps(spec)).replace('double','square').replace('n=>n*2','n=>n*n')
+        second['versions']=[dict(code=page)]
+        h.ev("""t=>{window.qualified=orch.Standard223.qualify(t,new AbortController().signal)
+          .then(async q=>{t.versions[0].standard223=q;await T.Storage.put('tools',t);return q.state})}""",second)
+        h.page.get_by_role('button',name='Bestätigen',exact=True).last.click()
+        assert h.ev('qualified')=='Vertrag und Sollwerttests bestanden'
+        for t in ['Berechne (13+4)*3/2.', 'Wie viel ist (13+4)*3/2?']:
+            row,calls=h.submit(t)
+            assert not calls and row['t']=='25,5',(t,row['t'])
+        row,calls=h.submit('Berechne 48*2. Nutze ein passendes Werkzeug.',json.dumps(dict(toolId='')),'96')
+        assert any(d['id']==first['id'] for d in calls[0][0]['tools']),calls[0][0]
+        row,calls=h.submit('Verdopple 37.',json.dumps(dict(toolId='')),'74')
+        assert any(d['id']==first['id'] for d in calls[0][0]['tools']),calls[0][0]
+        assert h.ev("""async()=>{const t=(await T.Storage.all('tools'))[0];
+         return [core.toolIntent('Verdopple 37 ohne Werkzeug.',[t]),standard.eligible({...t,projectId:'elsewhere'}),standard.eligible({...t,revoked:true})]}""")==[False]*3
+        n=secrets.randbelow(21)+11
+        game='''<!doctype html><html lang="de"><head><title>Lichtspur</title></head>
+        <body><canvas width="250" height="250"></canvas>
+        <script>const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
+        let points=0;canvas.onclick=()=>ctx.fillText('Punkte '+(++points),20,20*points);</script></body></html>'''
+        q=f'Baue ein spielbares 3D-Spiel mit einem Lichtschiff. Verdopple {n} und nimm das Quadrat davon als Startwert.'
+        plan=dict(prompt='Räumliche Rennstrecke',steps=[
+            dict(intent='INVOKE_TOOL',toolId=first['id'],method='double',input=dict(n=n)),
+            dict(intent='INVOKE_TOOL',toolId=second['id'],method='square',input={},fromPrevious='n')])
+        row,calls=h.submit(q,json.dumps(plan),game,approve=[True]*4)
+        assert len(calls)==2 and calls[0][0]['studio']=='studio:game' and calls[0][0]['request']==q,row['t']
+        assert row.get('localDisplay') and str((2*n)**2) in calls[-1][0]['request'] and 'square' in (row.get('localDisplay') or row['t']) and 'Laufzeitprüfung' in (row.get('localDisplay') or row['t']),row['t']
+        assert h.ev("async()=>(await T.Storage.get('assets','gameLab')).data.source")==game
+        print('392: two real local calls and bound studio input',n,2*n,(2*n)**2,flush=True)
+        h.browser.close()
+        h.boot(path,app)
+        o=h.ev("""async q=>orch.AdaptiveMethod311.studioOptions(q,'legacy',new AbortController().signal)""",'Erstelle ein Rennspiel und berechne den Punktewert als Quadrat.')
+        assert any('square' in d.get('previouslyVerified',[]) for d in o['methods']),o
+        assert not h.ev("async()=> (await orch.AdaptiveMethod311.studioOptions('Baue ein Spiel über Leuchttürme.', 'legacy', new AbortController().signal)).methods")
+        assert h.ev("""async()=>{const task='Erstelle ein Rennspiel und berechne den Punktewert als Quadrat.';
+         const ctl=new AbortController(), options=await orch.AdaptiveMethod311.studioOptions(task,'legacy',ctl.signal);
+         const t=(await T.Storage.all('tools')).find(t=>standard.contract(t)?.methods.square);
+         t.versions.push(t.versions[t.active]);t.active++;
+         await T.Storage.put('tools',t);
+         try{await orch.AdaptiveMethod311.prepareStudioData(task,{steps:[{intent:'INVOKE_TOOL',method:'square',input:{n:6},toolId:t.id}]},options,'legacy',ctl.signal,{});return false}
+         catch(e){return /Werkzeugstand geändert/.test(e.message)}
+         finally{t.versions.pop();t.active--;await T.Storage.put('tools',t)}}""")
+        # Reject a provider handover. The previous working asset must survive.
+        row,calls=h.submit(q,json.dumps(dict(plan,steps=plan['steps'][:1])),approve=[True,True,False])
+        assert len(calls)==1 and 'bleiben lokal' in (row.get('localDisplay') or row['t']),row['t']
+        assert h.ev("async()=>(await T.Storage.get('assets','gameLab')).data.source")==game
+        invalid=json.dumps(dict(plan,steps=[dict(plan['steps'][0],toolId='host:github')]))
+        row,calls=h.submit(q,invalid,invalid,approve=[True])
+        assert len(calls)==2 and 'Vorgabe' in (row.get('localDisplay') or row['t']),(len(calls),row['t'])
+        assert h.loc('#prompt').input_value()==q
+        assert h.ev("async()=>(await T.Storage.get('assets','gameLab')).data.source")==game
+        print('392: restart, verified experience, refusal, invalid method, bounded stop and preserved game OK',flush=True)
+    finally:
+        h.browser.close()
+
+def links392(path):
+    from urllib.parse import urlparse,parse_qs
+    app=src.replace('return {editTarget,creativeSelectTool','window.ww={WebResearch307,AutoWeb308};return {editTarget,creativeSelectTool')
+    h.boot(path,app)
+    try:
+        queries=[]
+        def intercept(route):
+            r=route.request
+            assert 'authorization' not in r.headers and 'cookie' not in r.headers
+            qs=parse_qs(urlparse(r.url).query)
+            queries.append(qs)
+            route.fulfill(json={'query':{'pages':[dict(pageid=521,title='Sonar',extract='Akustische Impulse dienen der Ortung unter Wasser.'),
+              dict(pageid=402,title='Fremd',extract='Niemals weiterreichen.')] }},headers={'Access-Control-Allow-Origin':'*'})
+        h.page.route('https://de.wikipedia.org/**',intercept)
+        q='Lies https://de.wikipedia.org/wiki/Sonar'
+        row,calls=h.submit(q,approve=[True,False])
+        assert not calls and len(queries)==1 and queries[0]['titles']==['Sonar'] and 'generator' not in queries[0]
+        assert 'Akustische Impulse' in row['t'] and 'Niemals' not in row['t'],row['t']
+        for target in ['https://de.wikipedia.org/wiki/Sonar?token=secret','http://127.0.0.1/','https://de.wikipedia.org.evil.invalid/wiki/Sonar']:
+            row,calls=h.submit('Lies '+target)
+            assert not calls and len(queries)==1 and 'keine Seite' in row['t'],row['t']
+        row,calls=h.submit(q,approve=[False])
+        assert not calls and len(queries)==1
+        def metadata(route):
+            r=route.request
+            assert 'authorization' not in r.headers and 'cookie' not in r.headers
+            qs=parse_qs(urlparse(r.url).query)
+            queries.append(qs)
+            data={'items':[dict(full_name='demo/sound',description='Klangwerkstatt'),dict(full_name='demo/other',description='Niemals weiterreichen.')]} if 'api.github.com' in r.url else {'message':{'items':[dict(DOI='10.1234/abc',title=['Schallwellen'],abstract='Schall breitet sich aus.')]}}
+            route.fulfill(json=data,headers={'Access-Control-Allow-Origin':'*'})
+        h.page.route('https://api.github.com/**',metadata)
+        h.page.route('https://api.crossref.org/**',metadata)
+        row,calls=h.submit('Vergleiche https://github.com/demo/sound und https://doi.org/10.1234/abc',approve=[True,False])
+        assert not calls and len(queries)==3 and queries[-2]['q']==['repo:demo/sound'] and queries[-1]['filter']==['doi:10.1234/abc'],queries
+        assert 'Klangwerkstatt' in row['t'] and 'Schallwellen' in row['t'] and 'Niemals' not in row['t'],row['t']
+        print('392: exact public reference only, unapproved, unrelated and unsupported targets excluded',flush=True)
+    finally:
+        h.browser.close()
+
+def build392(path):
+    h.boot(path,src)
+    try:
+        # Simulated review and generation, real Forge, sandbox and separate approvals.
+        task='Erstelle ein 3D-Spiel mit einem Lichtschiff. Nutze als Startenergie den verdoppelten Wert von 17.'
+        need=dict(intent='NEED_TOOL',method='double',input=dict(n=17),reason='Test einer fehlenden Skalierung',source='Verdoppelt ganze Zahlen.')
+        plan=json.dumps(dict(prompt='Fliege durch eine Sternenwelt',steps=[need]))
+        row,calls=h.submit(task,plan,json.dumps(need),approve=[True,False])
+        assert not h.ev("()=>T.Storage.all('tools')") and len(calls)==2,row['t']
+        print('392: refused development produces no tool',flush=True)
+        game='''<!doctype html><html lang="de"><head><title>Lichtflug</title></head>
+        <body><canvas width="250" height="250"></canvas>
+        <script>const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
+        let points=34;canvas.onclick=()=>ctx.fillText('Punkte '+(++points),20,20*points);</script></body></html>'''
+        row,calls=h.submit(task,plan,json.dumps(need),fixture,review,game,approve=[True]*5)
+        assert len(calls)==5 and '"result":34' in calls[-1][0]['request'],row.get('localDisplay',row['t'])
+        assert h.ev("async()=>(await T.Storage.get('assets','gameLab')).data.source")==game
+        print('392: explicit need, review, real Forge/contract, invocation and return to same studio OK',flush=True)
+    finally:
+        h.browser.close()
+
+def stage392(path):
+    h.boot(path,src)
+    try:
+        queries=[]
+        def intercept(route):
+            queries.append(route.request.url)
+            route.fulfill(json={'query':{'pages':[dict(pageid=720,title='Navigation',extract='Landmarken dienen der Orientierung.')] }},headers={'Access-Control-Allow-Origin':'*'})
+        for prefix in ['de','en']:
+            h.page.route('https://'+prefix+'.wikipedia.org/**',intercept)
+        q='Baue ein spielbares 3D-Spiel über die Navigation im Fjord.'
+        plan=json.dumps(dict(prompt='Fjord, Bojen und ein Steuerrad',researchTerm='Navigation'))
+        game='''<!doctype html><html lang="de"><head><title>Seefahrt</title></head>
+        <body><canvas width="250" height="250"></canvas>
+        <script>const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
+        let points=0;canvas.onclick=()=>ctx.fillText('Bojen '+(++points),20,20*points);</script></body></html>'''
+        partial={'choices':[{'message':{'content':'<html><script>UNVERIFIED'},'finish_reason':'length'}]}
+        row,calls=h.submit(q,plan,partial,game,approve=[True]*3)
+        assert len(calls)==3 and len(queries)==2 and all('Fjord' not in x for x in queries),row
+        assert 'Landmarken dienen' in calls[-1][0]['request'] and 'UNVERIFIED' not in str(calls[-1]),calls[-1]
+        assert q in calls[-1][0]['request'] and 'wikipedia.org' in row.get('localDisplay',row['t'])
+        assert h.ev("async()=>(await T.Storage.get('assets','gameLab')).data.source")==game
+        h.page.keyboard.press('Escape')
+        row,calls=h.submit(q,json.dumps(dict(refusal=True,prompt='Unzulässig')),approve=[True])
+        assert len(calls)==1 and h.ev("async()=>(await T.Storage.get('assets','gameLab')).data.source")==game
+        print('392: bounded approved public search, length stop, compact recovery with original brief OK',flush=True)
+    finally:
+        h.browser.close()
+
+def reuse392(path):
+    # The second decision rejects a redundant build. No tool is installed.
+    h.boot(path,src)
+    try:
+        task='Erstelle ein spielbares 3D-Spiel. Die Anzahl von xy in xyxxy bestimmt die Zahl der Tore.'
+        inp=dict(text='xyxxy',needle='xy')
+        need=dict(intent='NEED_TOOL',method='occurrences',input=inp,reason='Zählung benötigt',source='Zählt Treffer')
+        plan=json.dumps(dict(prompt='Fliege durch Tore',steps=[need]))
+        use=json.dumps(dict(intent='INVOKE_TOOL',toolId='host:text',method='occurrences',input=inp))
+        game='''<!doctype html><html lang="de"><head><title>Tore</title></head>
+        <body><canvas width="250" height="250"></canvas>
+        <script>const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
+        let points=2;canvas.onclick=()=>ctx.fillText('Tore '+(--points),20,20*points);</script></body></html>'''
+        row,calls=h.submit(task,plan,use,game,approve=[True,True])
+        assert len(calls)==3 and '"count":2' in calls[-1][0]['request'] and '"control":2' in calls[-1][0]['request'],row.get('localDisplay',row['t'])
+        assert not h.ev("()=>T.Storage.all('tools')")
+        print('392: existing local measurement supersedes proposed tool creation OK',flush=True)
+    finally:
+        h.browser.close()
+
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,intent391,source391,binding390,refinement390,choices390,receipts390,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,retained_anchor390,persistent_conflict):
+    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,intent391,source391,binding390,refinement390,choices390,receipts390,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,retained_anchor390,persistent_conflict,orchestra392,links392,stage392,reuse392,build392):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
