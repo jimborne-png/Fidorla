@@ -584,6 +584,39 @@ def anchor_conflicts(path):
     finally:
         h.browser.close()
 
+def source391(path):
+    app=src.replace('return {editTarget,creativeSelectTool',
+      'window.R={Chain222,Source234,EvidenceCycle300,EvidenceJournal327};return {editTarget,creativeSelectTool')
+    h.boot(path,app)
+    try:
+        # Simulated answer. The required input is checked separately against the running script.
+        for name in ['GitHub196.gate','Source234.locate']:
+            question='Welche Aufgabe erfüllt '+name+'? Untersuche dazu den lokalen Funktionsquelltext. Keine Änderungen oder Funktionstests.'
+            row,calls=h.submit(question,'Statische Einschätzung aus einem Ausschnitt.',json.dumps(dict(edits=[])),approve=[True])
+            assert len(calls)==2 and 'Statische Einschätzung' in row.get('localDisplay',row['t']),row['t'][:360]
+            obs=calls[0][0]['evidenceCycle']['observations']
+            assert len(obs)==1 and obs[0]['kind']=='source_read' and obs[0]['status']=='returned'
+            d=obs[0]['data']
+            assert d['qualified']==name and d['code'] in src and d['code'].startswith('function '+name.split('.')[1]+'(')
+            assert h.ev("""async d=>(await R.EvidenceJournal327.lastRead('legacy',d.id)).data.code===d.code""",d)
+        row,calls=h.submit(question,approve=[False])
+        assert not calls and 'SOURCE_TRANSFER_DECLINED' in row.get('localDisplay',row['t'])
+        row,calls=h.submit(question.replace(name,'Other.notRegistered'))
+        assert not calls and 'offen' in row.get('localDisplay',row['t']),row['t'][:180]
+        row,calls=h.submit(question+' Nur lokal.')
+        assert not calls and 'function locate(' in row.get('localDisplay',row['t'])
+        # Repository excerpts cannot satisfy local, wrong-file or wrong-commit requests.
+        checks=h.ev("""()=>{
+          const c=R.Chain222,q='Untersuche den Quellcode von index.html auf GitHub', sha='b'.repeat(40);
+          const data={repository:'jimborne-png/Fidorla',branch:'main',commit:sha,tree:sha,blob:sha,sha256:'c'.repeat(64),path:'index.html',verified:true,code:'var a=3;',characters:100,offset:10};
+          const ok=(text,extra={})=>c.progress230(c.plan230(text),[{id:'test',toolId:'host:github',method:'read',readOnly:true,result:{...data,...extra}}])[0].done;
+          return [ok(q),ok(q+' Commit '+sha),ok(q+' Commit '+'a'.repeat(40)),ok(q,{verified:false}),ok(q,{code:''}),ok(q,{path:'sw.js'}),ok(q,{offset:99}),ok('Untersuche den lokalen Quellcode der Hauptanwendung.'),ok(q,{repository:'other/app'})];
+        }""")
+        assert checks==[True,True]+7*[False],checks
+        print('391: named functions, real local reads, scoped consent, offline-only, stale ID and GitHub receipt constraints OK',flush=True)
+    finally:
+        h.browser.close()
+
 def intent391(path):
     app=src.replace('return {editTarget,creativeSelectTool',
       'window.R={Chain222,Forge,ActionFirst238};return {editTarget,creativeSelectTool')
@@ -2202,7 +2235,7 @@ def recall_transfer(path):
 
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,intent391,binding390,refinement390,choices390,receipts390,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,retained_anchor390,persistent_conflict):
+    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,intent391,source391,binding390,refinement390,choices390,receipts390,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,retained_anchor390,persistent_conflict):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
