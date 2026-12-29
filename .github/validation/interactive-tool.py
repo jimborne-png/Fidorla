@@ -2329,6 +2329,7 @@ def orchestra392(path):
         invalid=json.dumps(dict(plan,steps=[dict(plan['steps'][0],toolId='host:github')]))
         row,calls=h.submit(q,invalid,invalid,approve=[True])
         assert len(calls)==2 and 'Vorgabe' in (row.get('localDisplay') or row['t']),(len(calls),row['t'])
+        assert 'Host-Prüfung wiederholt fehlgeschlagen (STUDIO_UNKNOWN_METHOD)' in h.ev('orch.Router.connectionReport()')
         assert h.loc('#prompt').input_value()==q
         assert h.ev("async()=>(await T.Storage.get('assets','gameLab')).data.source")==game
         print('392: restart, verified experience, refusal, invalid method, bounded stop and preserved game OK',flush=True)
