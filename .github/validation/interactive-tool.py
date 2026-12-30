@@ -2558,9 +2558,151 @@ def thread393(path):
     finally:
         h.browser.close()
 
+def conversation394(path):
+    # Only the host is under test. The browser harness intercepts all model traffic.
+    def pad(start,n,end):
+        k=n-len((start+end).encode('utf-16-le'))//2
+        assert k>=0
+        return start+(' Am Ufer winkt der Fährmann.'*110)[:k]+end
+
+    h.boot(path,src)
+    try:
+        queries=[
+            pad('Oh, ja, das machst du gut.(Ich lege meine Hand auf die Tischplatte, greife in die Papiertüte und führe den Pinsel zum Papier.',173,').'),
+            pad('(Ich male weiter und weiter.) Mhh, oh, das wird bunt. (Ich hole den Pinsel aus dem Wasserglas und male einen Stern.',215,').🎨🖌️❤️'),
+            pad('(Während ich den Tisch dekoriere, kommt Timo wieder ins Boot und setzt sich auf die Bank.',173,').'),
+            'Weiter',
+            pad('Also, es ist ein bisschen schief, aber ganz nett ist es allemal 🥰, und was hältst du hinter deinem Rücken',158,'?'),
+            pad('Wo sind wir gerade und was ist eben passiert',86,'?')]
+        replies=[pad('Ich drehe den Teller.',711,' 🖌️'),
+                 pad('Das Papier wird langsam trocken.\n\nBlau.\n\nGold.\n\nGrün.\n\n',752,'Kommt Timo gleich wieder? 🎨'),
+                 'Timo ist wieder da und betritt den Raum.',
+                 pad('Timo ist wieder da! Ich stehe im Atelier.\n\nBlau.\n\nGold.\n\n',777,'Ein Schirm aus Notenpapier! 🎨'),
+                 'Ein kleines Geschenk.', 'Das war die Flussfahrt.']
+        routes=set()
+        for i,(q,a) in enumerate(zip(queries,replies)):
+            row,calls=h.submit(q,a)
+            routes.add(row['cognition']['route'])
+            assert len(calls)==1 and a[-8:] in row['t'],(i,row['t'][-100:])
+            history=calls[0][0]['context'].get('history',[])
+            assert len(history)==2*i and [x['role'] for x in history]==['user','assistant']*i,(i,history)
+            if i>=4:
+                assert 'Papiertüte' in str(history) and 'Schirm aus Notenpapier' in str(history)
+        assert {'Gespräch','Fachauftrag'}<=routes,routes
+        row,calls=h.submit('Was haben wir nach dem Wasserglas gemacht?','Es gab kein Wasserglas.','Timo kam an Bord.')
+        assert len(calls)==2 and 'Timo kam' in row['t'] and row['cognition'].get('recovered'),row
+        for packet,_,_ in calls:
+            m=packet['context']['memory216']
+            assert 'C3' in m['chronology'] and [x.split()[0] for x in m['excerpts']]==['C3','C4','C5','C6','C7','C8'],m
+            assert 'Timo' in m['excerpts'][2] and 'Wasserglas' in m['excerpts'][0]
+        _,calls=h.submit('Was haben wir vor der Papiertüte gesehen?','Der Anfang ist offen.')
+        m=calls[0][0]['context']['memory216']
+        assert len(m['excerpts'])==2 and 'Kein freigegebenes' in m['chronology']
+        _,calls=h.submit('Was haben wir nach dem Ufer gemacht?','Welche Stelle meinst du?')
+        assert 'nicht eindeutig' in calls[0][0]['context']['memory216']['chronology']
+        row,calls=h.submit('Ich führe den Karren weiter über die Brücke.','Drei Nebelhörner!')
+        assert row['cognition']['route']=='Gespräch' and len(calls)==1
+        row,calls=h.submit('Zähle „xy“ im Text: xy0xyXYxy')
+        assert not calls and '3' in row['t'],row
+        row,calls=h.submit('Berechne 48*2.')
+        assert not calls and '96' in row['t'],row
+        _,calls=h.submit('Und was passiert jetzt?', 'Ein schwimmendes Theater taucht auf!')
+        history=calls[0][0]['context']['history']
+        assert 'Karren' in str(history) and 'xy0xy' not in str(history) and '48*2' not in str(history),history
+        row,calls=h.submit('Unser Dirigent lacht, weil sogar der Regressionstest im Takt hüpft. 😂','Die Pauke ruft Zugabe!')
+        assert len(calls)==1 and 'Zugabe' in row['t'] and not row['cognition'].get('executions'),row
+    finally:
+        h.browser.close()
+    h.boot(path,src)
+    try:
+        rejected={'choices':[{'finish_reason':'content_filter','message':{'content':''}}]}
+        row,calls=h.submit('Welche Kulisse siehst du?',rejected)
+        assert len(calls)==1 and row['cognition'].get('declined'),row
+        _,calls=h.submit('Ich gehe zum Steg.',503,'Ein Reiher wartet.')
+        assert len(calls)==2 and calls[0][2]!=calls[1][2]
+        for packet,_,_ in calls:
+            history=packet['context']['history']
+            assert 'Pauke' in str(history) and 'Kulisse' not in str(packet) and 'xy0xy' not in str(packet),history
+        print('394: mixed routes, scene, creative reply, chronological correction, local tasks, restart, refusal and model retry OK (intercepted)',flush=True)
+    finally:
+        h.browser.close()
+
+def budgets394(path):
+    # Expose existing functions only in this isolated test document.
+    app=src.replace('return {measure383,history383','return {situated,measure383,history383').replace(
+        'return {intent,score,select,songRows','return {sequence,intent,score,select,songRows').replace(
+        'return {editTarget,creativeSelectTool','window.r394={Context211,Context216,ExperienceTransfer296};return {editTarget,creativeSelectTool')
+    h.boot(path,app)
+    try:
+        # Legacy profile, a mixture of dated and unlabelled rows and a second project.
+        h.ev("""async()=>{
+          const turns=Array.from({length:5600},(_,i)=>({role:i%2?'assistant':'user',t:'Station '+i}));
+          turns[502].t='Wir verzieren das Windrad.';
+          turns[504].t='Jana steigt in die Seilbahn.';
+          turns[506].project=turns[507].project='other';
+          turns[506].t='Windrad';
+          turns[508].t='Hinter der Lücke';
+          turns[5599].t='Vor dem Tunnel halten wir an.';
+          turns[5599].cognition={route:'Gespräch'};
+          T.rows.splice(0,T.rows.length,...turns);
+          await T.Storage.put('memory',{id:'chat',value:{turns}});
+        }""")
+    finally:
+        h.browser.close()
+    h.boot(path,app)
+    try:
+        initial=len(h.posts)
+        result=h.ev("""()=>{
+          const {sequence}=r394.Context216, t='Was geschah nach unserem Windrad?';
+          const rows=T.rows, pick=turns=>sequence({turns},t,'legacy');
+          const forward=pick(rows),back=sequence({turns:rows},'Was geschah vor unserem Windrad?','legacy');
+          const blocked=[{withdrawn:true},{cognition:{scope:'once'}},{cognition:{privateContext:true}},{requestId:'other'}]
+             .map(flags=>pick(rows.slice(502,506).map((r,i)=>i===3?{...r,...flags}:r)).items.length);
+          const recent=turns=>T.Dialogue71.context({turns},'Wie geht es hier weiter?','legacy').recent;
+          const tail=rows.slice(-4);
+          const bridge=recent([...tail,...['studio:game','development'].flatMap((kind,i)=>[
+            {role:'user',t:'Auftrag '+i,kind},{role:'assistant',kind,t:'Internes Ergebnis',cognition:{route:i?'Werkzeugbau':'Studio'}}])]);
+          const lengths=[1199,1200,1201,2600].map(n=>recent([...tail,
+            {role:'user',t:'Na und?'},{role:'assistant',t:'a'.repeat(n-4)+'ENDE',cognition:{route:'Fachauftrag',dialogueReply:true}}]));
+          return {n:rows.length,forward,back,blocked,bridge,lengths};
+        }""")
+        assert result['n']==5600
+        assert result['forward']['anchor']=='C503' and len(result['forward']['items'])==4 and 'Seilbahn' in str(result['forward'])
+        assert [x.split()[0] for x in result['back']['items']]==['C499','C500','C501','C502','C503','C504']
+        assert result['blocked']==[2]*4,result['blocked']
+        assert len(result['bridge'])==4 and 'Tunnel' in str(result['bridge']) and 'Internes' not in str(result['bridge'])
+        for window in result['lengths']:
+            assert len(window)==6 and window[-1]['text'].endswith('ENDE') and len(window[-1]['text'])<=2400
+        rules,packets=h.ev("""()=>{
+          const rows=['change-on-stall','verify-expectations','learn-then-holdout','preserve-and-measure','evidence-first']
+            .map(key=>({id:'local-'+key,key,principle:key+' '+'p'.repeat(140),sourceEvidence:'z'.repeat(1200)}));
+          const select=q=>r394.ExperienceTransfer296.situated(q,rows).map(x=>x.key);
+          const selections=['Unser Testpilot tanzt beim Regressionstest.','Überarbeite die Anzeige.',
+             'Der Fehler tritt immer wieder auf.','Prüfe mit unabhängigen Gegenproben.'].map(select);
+          const history=Array.from({length:36},(_,i)=>({role:i%2?'assistant':'user',text:'Turn '+i+' '+'a'.repeat(460)}));
+          function run(p,n,stage,profile211='conversation'){
+            const context={profile211,history,transferPrinciples296:rows,userRules:['u'.repeat(942)],selfKnowledge:{x:'s'.repeat(589)},
+              callableTools:[{id:'Karte',name:'Karte',description:'k'.repeat(860)}]};
+            const obj={context,currentUserMessage:'Karte '+'z'.repeat(509)};
+            const r=r394.Context211.prepare('Y'.repeat(n),JSON.stringify(obj),p,700,stage);
+            const c=JSON.parse(r.user).context;
+            return [r.chars,r.limit,r.sources219.historyInput,r.sources219.historyCount,c.history?.map(x=>x.text.slice(0,7)),
+              r.parts.transferPrinciples296||0,r.omitted,r.user.includes('sourceEvidence')];
+          }
+          return [selections,[run('groq',11676,0),run('or',12165,0),run('gemini',11676,0),run('groq',4680,1,'recall'),run('groq',4087,2)]];
+        }""")
+        assert rules==[[],['preserve-and-measure'],['change-on-stall','evidence-first'],['learn-then-holdout']],rules
+        for size,limit,total,count,items,hints,omitted,raw in packets:
+            assert size<=limit and total==36 and 2<=count<36 and not count%2 and hints<=1500 and not raw,packets
+            assert items==[('Turn '+str(i)+' ')[:7] for i in range(36-count,36)] and 'history (Budgetauswahl)' in omitted,items
+        assert packets[0][3]<packets[2][3] and packets[2][5]>0 and len(h.posts)==initial
+        print('394: 5600 rows after restart, boundaries, interruptions, relevance and paired provider histories OK', [x[3] for x in packets],flush=True)
+    finally:
+        h.browser.close()
+
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,intent391,source391,binding390,refinement390,choices390,receipts390,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,retained_anchor390,persistent_conflict,orchestra392,links392,stage392,reuse392,build392,thread393,paused393):
+    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,intent391,source391,binding390,refinement390,choices390,receipts390,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,retained_anchor390,persistent_conflict,orchestra392,links392,stage392,reuse392,build392,thread393,paused393,conversation394,budgets394):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
