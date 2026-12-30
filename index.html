@@ -4360,7 +4360,10 @@ async function reply(m,t,project,signal,selfKnowledge=null){
  const saved=bound&&turn.previousExecution.memory?.category==='Methodenerfahrung';
  let conflict='';
  const at=bound?m.turns.findLastIndex(x=>x.role==='assistant'&&x.requestId===bound&&(x.project||'legacy')===project):-1;
- const thread=at<0?m:{turns:m.turns.slice(at+1)};
+ // The preference selector already separates the user's statements from
+ // other speakers and revoked or hypothetical preferences.
+ const preferencesOnly=turn?.route==='Nutzerfrage'&&CognitiveEngine.personalQuestion(t);
+ const thread=preferencesOnly?{turns:[]}:at<0?m:{turns:m.turns.slice(at+1)};
  const dc=context(thread,t,project);
  const personalMemory=bound||selfKnowledge?.focus&&!CognitiveEngine.personalQuestion(t)?[]:await CognitiveEngine.personalContext(m,project,t);
  if(personalMemory.length)CognitiveEngine.note(signal,'Passende Nutzerangaben · '+personalMemory.map(x=>x.source).join(', '));

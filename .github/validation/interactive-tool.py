@@ -2623,6 +2623,12 @@ def conversation394(path):
         for packet,_,_ in calls:
             history=packet['context']['history']
             assert 'Pauke' in str(history) and 'Kulisse' not in str(packet) and 'xy0xy' not in str(packet),history
+        h.ev("""()=>T.rows.push(
+            {role:'user',t:'Ich liebe Mandarinen.'},{role:'assistant',t:'Das merke ich mir.'},
+            {role:'user',t:'Meine Schwester mag Pflaumen.'},{role:'assistant',t:'Ich selbst mag Kirschen.'})""")
+        _,calls=h.submit('Was liebe ich besonders?', 'Mandarinen.')
+        assert len(calls)==1 and 'Mandarinen' in str(calls[0][0]['context']['personalMemory'])
+        assert all(word not in str(calls) for word in ('Pflaumen','Kirschen','Pauke'))
         print('394: mixed routes, scene, creative reply, chronological correction, local tasks, restart, refusal and model retry OK (intercepted)',flush=True)
     finally:
         h.browser.close()
