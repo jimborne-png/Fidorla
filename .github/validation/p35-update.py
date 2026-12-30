@@ -33,6 +33,9 @@ if '--from-391' in sys.argv:
 if '--from-392' in sys.argv:
     previous='a1832ac64be1a8394c0b99e1804d03d024ea6f1c'
     start_version='2.3.392'
+if '--from-393' in sys.argv:
+    previous='79b339b3905391a85b79894dfc28a3d75f03ab39'
+    start_version='2.3.393'
 names=['index.html','sw.js']
 old={n:subprocess.check_output(['git','show',previous+':'+n]) for n in names}
 new={n:Path(n).read_bytes() for n in names}
