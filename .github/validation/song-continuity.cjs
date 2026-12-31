@@ -643,3 +643,20 @@ test('Conversation transformation uses the current project text and honors a loc
   }
  }
 });
+
+test('395: interest in a title, arrangement or playlist does not request revision of the recent song',async()=>{
+ const f=fixture();
+ for(const q of [
+  'Mir gefällt der Refrain von „Queen of the Set“ mit 138 BPM besser.',
+  'Wie gefällt dir der Song „Queen of the Set“ mit dem schnelleren Tempo?',
+  'Wie wäre es, wenn wir für die Playlist lieber 110 BPM nehmen?',
+  'Mir gefällt die Überarbeitung von „Queen of the Set“, besonders der Refrain.',
+  'Ich würde den Song „Queen of the Set“ mit mehr Bass auf unsere Playlist setzen.',
+  'Was hältst du von der neuen Version des Songs mit 120 BPM?'
+ ])assert.equal(await f.plan(q),null,q);
+ for(const q of ['Überarbeite den Song auf 125 BPM.','Mach den Song langsamer.',
+   'Mir gefällt der Refrain. Ändere das Tempo auf 130 BPM.'])
+  assert.equal((await f.plan(q))?.mode,'revise',q);
+ assert.equal((await f.plan('Schreib mir einen neuen Song über Papier.'))?.mode,'create');
+ assert.equal(f.calls.length,0);
+});
