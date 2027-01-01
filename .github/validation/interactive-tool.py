@@ -2555,6 +2555,7 @@ def thread393(path):
         assert len(providers)==2 and len(set(providers))==2,(providers,row['t'][:320])
         assert job()['patch']['edits']==[a,b] and h.ev("()=>T.Storage.all('tools')")==[first]
         print('393: two simulated 429s, isolated providers, unchanged two-post limit and retained patch OK',flush=True)
+        assert 'Details im Routerprotokoll' in row['t'] and 'HTTP 429' in row['t'] and 'ohne Pause' not in row['t'],row['t']
         snapshot=job()
         for question in ('Wieso hast du nur zwei Anbieter probiert?', 'Warum hat der Router keine alternativen Modelle eingesetzt?'):
             row,calls=h.submit(question)

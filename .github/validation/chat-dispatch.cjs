@@ -51,15 +51,10 @@ const rows=[],report={schema:'fidorla-chat-dispatch-tests-1',scope:'Actual extra
   await check('Development routing tries one model per provider before same-provider alternatives',()=>{const rows=[{p:'gemini',m:'gemini-pro'},{p:'gemini',m:'gemini-flash'},{p:'or',m:'llama-3.3-70b-instruct:free'},{p:'or',m:'qwen3:free'},{p:'groq',m:'llama-3.3-70b'}],r=devOrder244.developmentModelOrder(rows,new Map());return r.slice(0,3).map(x=>x.p).sort().join(',')==='gemini,groq,or'&&r.length===5;});
   await check('Development rotation respects approval and recent verification within the same rank',()=>{
     const rows=[{p:'or',m:'one:free'},{p:'or',m:'two:free'},{p:'novita',m:'three'},{p:'featherless',m:'four'}];
-    const verified=new Set(['novita:three','featherless:four']);
+    const verified=x=>['novita:three','featherless:four'].includes(x.p+':'+x.m);
     const order=devOrder244.developmentModelOrder;
     return order(rows,verified).map(x=>x.p).join(',')==='or,or,novita,featherless'&&
       order(rows,verified,p=>p==='novita').map(x=>x.p).join(',')==='novita,or,or,featherless';
-  });
-  await check('Resume distinguishes transient provider errors from mixed semantic failures',()=>{
-    const f={};vm.createContext(f);vm.runInContext(extract('OpenWork305','planningTransportFailure172'),f,{timeout:5000});
-    const v='Gesamtzeitlimit erreicht\nnovita · m: HTTP 429 – begrenzt\nfeatherless · n: ';
-    return f.planningTransportFailure172(v+'Zeitlimit')&&!f.planningTransportFailure172(v+'Vertrag verletzt');
   });
   await check('Development router preserves balanced provider ordering instead of cognition re-sorting',()=>extract('Router','ask').includes('let sequence=(creativeRoute||assessmentDialogue279||developmentRoute)?baseSequence:CognitiveEngine.reorder(baseSequence,cognition);'));
 
@@ -132,6 +127,11 @@ const rows=[],report={schema:'fidorla-chat-dispatch-tests-1',scope:'Actual extra
   await check('Creative zero-ready diagnostics preserve exact model and pause reasons',()=>{const rows=route239.routeAvailability257([{p:'or',m:'scaledown/toolcall:free',reason:'spezialisiertes Tool-Modell, kein Kreativtext'},{p:'groq',m:'example',reason:'Modellpause',until:610001}],600000);return rows[0].includes('scaledown/toolcall:free')&&rows[1].includes('11 s')&&!rows[0].includes('frühestens');});
   await check('Creative empty route recovers once without bypassing eligibility or cooldown',()=>{const a=extract('Router','ask');return a.includes('(creativeRoute||assessmentDialogue279)&&!ready.length&&!posts')&&a.includes('!zeroReadyRefresh257&&!opts.auditBounded')&&a.includes('zeroReadyRefresh257=true')&&a.includes('await Promise.all(refreshable.map(p=>refreshOne(p,true)))')&&a.includes('continue modelRounds239;')&&a.includes('!creativeModel264(m)')&&a.includes('modelUntil>now257')&&a.includes('providerUntil>now257');});
   function extractNested258(root,name){const ds=node254(root).callee.body.body.filter(n=>n.type==='FunctionDeclaration'&&n.id.name===name);verify.need(ds.length===1,'Missing or ambiguous nested function '+root+'.'+name);return s.main.code.slice(ds[0].start,ds[0].end);}
+  await check('Resume distinguishes transient provider errors from mixed semantic failures',()=>{
+    const f={};vm.createContext(f);vm.runInContext(extractNested258('OpenWork305','planningTransportFailure172'),f,{timeout:5000});
+    const v='Gesamtzeitlimit erreicht\nnovita · m: HTTP 429 – begrenzt\nfeatherless · n: ';
+    return f.planningTransportFailure172(v+'Zeitlimit')&&!f.planningTransportFailure172(v+'Vertrag verletzt');
+  });
   for(const n of ['planSections142','planSections258'])vm.runInContext(extractNested258('OpenWork305',n),route239,{timeout:5000});
   await check('Open work original spans preserve ordinary plans and cover short duplicate and long multiline inputs',()=>{
    const q='Prüfe den Song.\nWarum?\nNutze Werkzeuge nur bei Bedarf.',ordinary=route239.planSections258(q);
