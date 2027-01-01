@@ -791,10 +791,10 @@ def receipts390(path):
           altered.observations.at(-1).resultHash='0'.repeat(64);
           const blocker={...old,id:id+'-blocked',time:r.time+1,hostCalls:0,testBatches:0,testRequests:0,decisions:[],observations:old.observations.slice(0,1),plan:null,
            stopReason:'Fortsetzung nicht bestätigt: Vorheriger Nachweis hat kein kompatibles oder sicheres Format. Kein automatischer Neustart.'};
-          return [await accept({...r,htmlVersion:'2.3.390'}),await accept(old),await accept(old,[{id:blocker.id,value:blocker}]),await accept(altered),await accept({...old,version:'other'}),
+          return [await accept({...r,htmlVersion:'2.3.394'}),await accept({...r,htmlVersion:'2.3.395'}),await accept({...r,htmlVersion:'2.3.390'}),await accept(old),await accept(old,[{id:blocker.id,value:blocker}]),await accept(altered),await accept({...old,version:'other'}),
             await accept({...old,htmlVersion:'99.0.0'}),await accept({...old,project:'other'})];
         }""",r['id'])
-        assert checks==[True,True,True,False,False,False,False],checks
+        assert checks==[True,True,True,True,True,False,False,False,False],checks
         h.browser.close()
         h.boot(path,app)
         after=h.ev(run,False)
@@ -2555,6 +2555,51 @@ def thread393(path):
         assert len(providers)==2 and len(set(providers))==2,(providers,row['t'][:320])
         assert job()['patch']['edits']==[a,b] and h.ev("()=>T.Storage.all('tools')")==[first]
         print('393: two simulated 429s, isolated providers, unchanged two-post limit and retained patch OK',flush=True)
+        assert 'Details im Routerprotokoll' in row['t'] and 'HTTP 429' in row['t'] and 'ohne Pause' not in row['t'],row['t']
+        snapshot=job()
+        for question in ('Wieso hast du nur zwei Anbieter probiert?', 'Warum hat der Router keine alternativen Modelle eingesetzt?'):
+            row,calls=h.submit(question)
+            assert not calls and len(providers)==2 and job()==snapshot
+            assert row['cognition']['route']=='Routerauskunft' and 'HTTP 429' in row['localDisplay'] and 'Patchreparatur' in row['localDisplay'],row
+        h.browser.close()
+        h.boot(path,app)
+        assert h.ev("""async id=>{
+          const resume=rows=>R.FidorlaTaskMemory304.buildIntent('Weiter!', 'legacy',rows.at(-1),rows);
+          if((await resume(T.rows))?.job?.id!==id)return false;
+          for(const bad of [{withdrawn:true},{project:'other'},{kind:'once'},{requestId:'unknown'}]){
+            const rows=structuredClone(T.rows);
+            Object.assign(rows.at(-4),bad);
+            if(await resume(rows))return false;
+          }
+          const rows=structuredClone(T.rows);
+          rows.splice(-3,1);
+          return !await resume(rows);
+        }""",saved['id'])
+        row,calls=h.submit('Setze fort!',approve=[False])
+        assert not calls and 'nicht freigegeben' in row['t'] and job()==snapshot
+        print('396: local diagnostics, restart, bound continuation, broken links and renewed consent OK',flush=True)
+
+    finally:
+        h.browser.close()
+
+def kompass396(path):
+    h.boot(path,src)
+    try:
+        # The planner may correct a classification before any action or mandatory proof.
+        h.submit('Wir beide warten in der Sternwarte auf den Sonnenuntergang.', 'Ich lege die Karte auf den Tisch.')
+        row,calls=h.submit('Wie hast du deine Gewohnheiten oder deine Vorgehensweise verbessert?', 'Ich zeichne den Weg ein.')
+        assert len(calls)==1 and row['cognition']['route']=='Gespräch' and 'Evidence Journal' not in row['t'],row
+        row,calls=h.submit('Stimmt deine vorherige Einschätzung?',
+          json.dumps(dict(route='context',reason='Bezug zur letzten Nachricht')),
+          json.dumps(dict(route='conversation',actions=[],reason='Persönliche Unterhaltung')),
+          'Wir zeichnen gemeinsam.')
+        assert len(calls)==3 and row['cognition']['route']=='Gespräch' and 'Evidence Journal' not in row['t'],row
+        assert 'Wir zeichnen gemeinsam.' in row['t'] and 'Ich zeichne den Weg ein.' in json.dumps(calls[-1][0]),row
+        for q in ['Warum hat dein Kollege das Modell der Lok nicht verwendet?',
+                  'Warum hast du das Modell des Gebäudes gewählt?']:
+            row,calls=h.submit(q,'Es war handlicher.')
+            assert len(calls)==1 and row['cognition']['route']!='Routerauskunft'
+        print('396: conversation, planner correction with retained context and unrelated models OK',flush=True)
     finally:
         h.browser.close()
 
@@ -2708,7 +2753,7 @@ def budgets394(path):
 
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,intent391,source391,binding390,refinement390,choices390,receipts390,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,retained_anchor390,persistent_conflict,orchestra392,links392,stage392,reuse392,build392,thread393,paused393,conversation394,budgets394):
+    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,intent391,source391,binding390,refinement390,choices390,receipts390,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,retained_anchor390,persistent_conflict,orchestra392,links392,stage392,reuse392,build392,thread393,kompass396,paused393,conversation394,budgets394):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
