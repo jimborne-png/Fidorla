@@ -49,6 +49,18 @@ const rows=[],report={schema:'fidorla-chat-dispatch-tests-1',scope:'Actual extra
   await check('Gemini response parsing ignores null, non-text and thought parts safely',()=>{const a=extract('Router','ask');return a.includes("filter(x=>x&&typeof x==='object'&&!x.thought&&typeof x.text==='string')")&&a.includes("Array.isArray(c?.content?.parts)?c.content.parts:[]");});
   const devOrder244={};vm.createContext(devOrder244);vm.runInContext(extract('Router','developmentModelOrder'),devOrder244,{timeout:5000});
   await check('Development routing tries one model per provider before same-provider alternatives',()=>{const rows=[{p:'gemini',m:'gemini-pro'},{p:'gemini',m:'gemini-flash'},{p:'or',m:'llama-3.3-70b-instruct:free'},{p:'or',m:'qwen3:free'},{p:'groq',m:'llama-3.3-70b'}],r=devOrder244.developmentModelOrder(rows,new Map());return r.slice(0,3).map(x=>x.p).sort().join(',')==='gemini,groq,or'&&r.length===5;});
+  await check('Development rotation respects approval and recent verification within the same rank',()=>{
+    const rows=[{p:'or',m:'one:free'},{p:'or',m:'two:free'},{p:'novita',m:'three'},{p:'featherless',m:'four'}];
+    const verified=new Set(['novita:three','featherless:four']);
+    const order=devOrder244.developmentModelOrder;
+    return order(rows,verified).map(x=>x.p).join(',')==='or,or,novita,featherless'&&
+      order(rows,verified,p=>p==='novita').map(x=>x.p).join(',')==='novita,or,or,featherless';
+  });
+  await check('Resume distinguishes transient provider errors from mixed semantic failures',()=>{
+    const f={};vm.createContext(f);vm.runInContext(extract('OpenWork305','planningTransportFailure172'),f,{timeout:5000});
+    const v='Gesamtzeitlimit erreicht\nnovita · m: HTTP 429 – begrenzt\nfeatherless · n: ';
+    return f.planningTransportFailure172(v+'Zeitlimit')&&!f.planningTransportFailure172(v+'Vertrag verletzt');
+  });
   await check('Development router preserves balanced provider ordering instead of cognition re-sorting',()=>extract('Router','ask').includes('let sequence=(creativeRoute||assessmentDialogue279||developmentRoute)?baseSequence:CognitiveEngine.reorder(baseSequence,cognition);'));
 
   const localNode267=ast.body.filter(x=>x.type==='VariableDeclaration').find(x=>x.declarations.some(d=>d.id.name==='LocalLanguage267'));
