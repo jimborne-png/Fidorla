@@ -791,10 +791,10 @@ def receipts390(path):
           altered.observations.at(-1).resultHash='0'.repeat(64);
           const blocker={...old,id:id+'-blocked',time:r.time+1,hostCalls:0,testBatches:0,testRequests:0,decisions:[],observations:old.observations.slice(0,1),plan:null,
            stopReason:'Fortsetzung nicht bestätigt: Vorheriger Nachweis hat kein kompatibles oder sicheres Format. Kein automatischer Neustart.'};
-          return [await accept({...r,htmlVersion:'2.3.394'}),await accept({...r,htmlVersion:'2.3.395'}),await accept({...r,htmlVersion:'2.3.390'}),await accept(old),await accept(old,[{id:blocker.id,value:blocker}]),await accept(altered),await accept({...old,version:'other'}),
+          return [await accept({...r,htmlVersion:'2.3.394'}),await accept({...r,htmlVersion:'2.3.395'}),await accept({...r,htmlVersion:'2.3.396'}),await accept({...r,htmlVersion:'2.3.390'}),await accept(old),await accept(old,[{id:blocker.id,value:blocker}]),await accept(altered),await accept({...old,version:'other'}),
             await accept({...old,htmlVersion:'99.0.0'}),await accept({...old,project:'other'})];
         }""",r['id'])
-        assert checks==[True,True,True,True,True,False,False,False,False],checks
+        assert checks==[True,True,True,True,True,True,False,False,False,False],checks
         h.browser.close()
         h.boot(path,app)
         after=h.ev(run,False)
