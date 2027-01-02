@@ -2751,9 +2751,67 @@ def budgets394(path):
     finally:
         h.browser.close()
 
+def schluesselloch397(path):
+    """Check adapter bytes, typed evidence and the refusal path using a temporary profile."""
+    app=src.replace('MainMenu80.mount();','window.sl397={Router,Context211,FidorlaTaskMemory304};MainMenu80.mount();')
+    h.boot(path,app)
+    try:
+        wires=[]
+        h.page.on('request',lambda r:wires.append(r.post_data_buffer) if r.method=='POST' else None)
+        ask="""async data=>{
+          try{await sl397.Router.ask('Prüfe nur die gegebenen Werte.',JSON.stringify(data),1300,
+            {json:false,auditBounded:true,qualityAux:true,isolated:true,maxPosts:3,signal:new AbortController().signal})}
+          catch(e){if(!e.connection)throw e}
+          return (await T.Storage.get('memory','core210:routerLog')).value.at(-1);
+        }"""
+        h.queue[:]=[413]
+        fixed={'source':'Farbstoff 🌱 '*3000,'request':'Messreihe lesen'}
+        failed=h.ev(ask,fixed)
+        assert failed['posts']==len(wires)==1 and failed['state']=='fehlgeschlagen' and not h.queue
+        assert json.loads(json.loads(wires[0])['messages'][-1]['content'])==fixed
+        assert failed['attempts211'][0]['unknownFormat'] and failed['attempts211'][0]['wireBytes']==len(wires[0])
+        h.queue[:]=[413,dict(choices=[dict(message=dict(content='OK'),finish_reason='stop')],
+          usage=dict(prompt_tokens=351,completion_tokens=8,total_tokens=359,completion_tokens_details=dict(reasoning_tokens=2)))]
+        records=[{'Daten zur Luftfeuchtigkeit':{'Nummer':i,'Werte':[None,False,'ä ⚓']}} for i in range(24)]
+        original={'task':'Proben zuordnen','orderPlan':{'kind':'inspection'},'orderProgress':[{'done':True}],
+          'observations':[{'id':'synthetic','result':records}],'lookup397':True,
+          'catalog':[dict(id='host:text',methods=['count'],contracts={'count':{'input':'text','output':'Zahl'}}),
+                     dict(id='host:memory',methods=['search'],contracts={'search':{'input':'query'}})]}
+        success=h.ev(ask,original)
+        attempts=success['attempts211']
+        assert len(wires)==3 and len(attempts)==2 and not h.queue and success['state']=='erfolgreich'
+        assert len(wires[2])<len(wires[1]) and attempts[1]['stage']>attempts[0]['stage']
+        for body,log in zip(wires[1:],attempts):
+            payload=json.loads(json.loads(body)['messages'][-1]['content'])
+            view=payload['observations'][0]['result']
+            assert payload['task']==original['task'] and payload['observations'][0]['id']=='synthetic'
+            assert [dict(zip(view['columns'],values)) for values in view['rows']]==records
+            assert log['wireBytes']==len(body) and log['wireChars']==len(body.decode().encode('utf-16-le'))//2
+        assert [attempts[1][key] for key in ('inputTokens','outputTokens','reasoningTokens')]==[351,8,2]
+        controls=h.ev("""async()=>{
+          const p='legacy',id=crypto.randomUUID(),requestId=crypto.randomUUID(),receipt={id:crypto.randomUUID(),
+            chatRequestId:requestId,toolId:'host:memory',method:'search',share:'Einzelfreigabe'};
+          const state='nicht abgeschlossen',u={project:p,role:'user',requestId,t:'Lies die Werte.'},
+           a={project:p,role:'assistant',requestId,cognition:{requestId,orderId:id,orderState:state,executions:[receipt]}};
+          const order={id,state,task:u.t,resumes:0,observations:[{...receipt,result:'Wert 43'}],receipts:[receipt]};
+          await T.Storage.put('memory',{id:'order230:'+p+':'+id,value:order});
+          const hits=async(text,project=p)=>!!(await sl397.FidorlaTaskMemory304.buildIntent(text,project,a,[u,a]))?.chain;
+          const out=[];
+          for(const q of ['Setzen wir dort fort.','Mach bitte weiter.','Na dann weiter, Leuchtturm! 🎯','Weiter?','Bitte nicht weiter.','Weiter! 🛑','Weiter mit einer anderen Aufgabe.'])out.push(await hits(q));
+          out.push(await hits('Weiter!','other'));
+          a.cognition.cancelled=true;out.push(await hits('Weiter!'));
+          a.cognition.cancelled=false;u.withdrawn=true;out.push(await hits('Weiter!'));
+          return out;
+        }""")
+        assert controls==[True]*3+[False]*7,controls
+        assert len(wires)==3
+        print('397: exact HTTP bytes, lossless rows, 413 adaptation, token telemetry and bound continuation controls OK')
+    finally:
+        h.browser.close()
+
 with sync_playwright() as pw:
     h.pw=pw
-    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,intent391,source391,binding390,refinement390,choices390,receipts390,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,retained_anchor390,persistent_conflict,orchestra392,links392,stage392,reuse392,build392,thread393,kompass396,paused393,conversation394,budgets394):
+    for test in (reflection_receipts,recall_transfer,inspect_draft,method_names,migration,mismatch,intent391,source391,binding390,refinement390,choices390,receipts390,open_work,stream_resume,anchor_conflicts,dependent_repair,review_recovery,protocol_recovery,patch_blocks,patches,revise,sections,resume,intent,limits,dispatch,build,decline,wrong_result,chat_reference,local_repair,adaptive_read,independent_checks,planning_recovery,method_continuation,bound_data,catalog_selection,single_local,retained_anchor390,persistent_conflict,orchestra392,links392,stage392,reuse392,build392,thread393,kompass396,paused393,conversation394,budgets394,schluesselloch397):
         with tempfile.TemporaryDirectory() as path:
             test(path)
     assert not h.errors,h.errors
